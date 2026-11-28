@@ -13,6 +13,16 @@ describe('catálogo de projetos do Banco 1', () => {
     expect(filterProjectCatalog(projects, '18603')).toEqual([projects[1]])
   })
 
+  it('não omite projetos alfanuméricos quando a lista inicial excede cem itens', () => {
+    const projects = [
+      ...Array.from({ length: 100 }, (_, index) => ({ code: String(18000 + index), title: null })),
+      { code: '25V151E', title: 'Teste' },
+    ]
+
+    expect(filterProjectCatalog(projects, '')).toContainEqual({ code: '25V151E', title: 'Teste' })
+    expect(filterProjectCatalog(projects, '')).toHaveLength(101)
+  })
+
   it('lê código e título reduzido disponíveis na tabela local', async () => {
     fake.tables.set('banco1_project_catalog', [
       { code: 'OBRA-2', title: 'Teste 2' }, { code: 'OBRA-1', title: null },

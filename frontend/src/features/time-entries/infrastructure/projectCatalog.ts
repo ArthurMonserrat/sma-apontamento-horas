@@ -4,7 +4,7 @@ export type ProjectCatalogItem = { code: string; title: string | null }
 
 export const formatProjectCatalogLabel = (project: ProjectCatalogItem) => project.title ? `${project.code} — ${project.title}` : project.code
 
-export function filterProjectCatalog(projects: ProjectCatalogItem[], query: string, limit = 100): ProjectCatalogItem[] {
+export function filterProjectCatalog(projects: ProjectCatalogItem[], query: string, limit = projects.length): ProjectCatalogItem[] {
   const normalizedQuery = query.trim().toLocaleLowerCase()
   return projects.filter((project) => !normalizedQuery || formatProjectCatalogLabel(project).toLocaleLowerCase().includes(normalizedQuery)).slice(0, limit)
 }
