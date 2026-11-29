@@ -409,7 +409,7 @@
 
   .ui-badge-secondary {
     background: var(--color-surface-subtle);
-    color: var(--color-secondary);
+    color: var(--color-eyebrow);
   }
 
   .status-badge {
