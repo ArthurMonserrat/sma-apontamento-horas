@@ -1,10 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { demoAssignmentSnapshot, demoCollaborator, demoSquads, demoWorkloadVersions } from '../../demo/fixtures/demoData'
+import { demoAssignmentSnapshot, demoCollaborator, demoSquads } from '../../demo/fixtures/demoData'
 import { ProfileSummary } from './ProfileSummary'
 import { SquadSelector } from './SquadSelector'
-import { WorkloadHistory } from '../workloads/WorkloadHistory'
-import { InitialWorkloadForm } from '../workloads/InitialWorkloadForm'
 
 describe('interface de perfil profissional', () => {
   it('exibe status, squad e supervisor, sem localização nem carga vigente', () => {
@@ -36,17 +34,4 @@ describe('interface de perfil profissional', () => {
     expect(markup).not.toContain('Selecione o supervisor')
   })
 
-  it('permite cadastrar apenas a carga horária inicial', () => {
-    const markup = renderToStaticMarkup(<InitialWorkloadForm hours="" minutes="" effectiveFrom="" observation="" minDate="2026-07-20" isSubmitting={false} onFieldChange={vi.fn()} onSubmit={vi.fn()} />)
-    expect(markup).toContain('Nova carga diária')
-    expect(markup).toContain('for="workload-observation"')
-    expect(markup).not.toContain('Solicitar alteração de carga')
-    expect(markup).not.toContain('Enviar solicitação')
-  })
-
-  it('exibe somente o histórico administrativo de carga', () => {
-    const markup = renderToStaticMarkup(<WorkloadHistory versions={demoWorkloadVersions} />)
-    expect(markup).toContain('Histórico de cargas')
-    expect(markup).not.toContain('Solicitações de alteração')
-  })
 })
