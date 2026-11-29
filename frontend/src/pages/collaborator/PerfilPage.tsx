@@ -4,42 +4,24 @@ import { useNavigate } from 'react-router-dom'
 import { PageContainer } from '../../shared/ui/PageContainer'
 import { useProfile } from '../../features/collaborator/useProfile'
 import { ProfileSummary } from '../../features/profile/ProfileSummary'
-import { WorkloadHistory } from '../../features/workloads/WorkloadHistory'
-import { InitialWorkloadForm, type InitialWorkloadFormField } from '../../features/workloads/InitialWorkloadForm'
-import { getCorporateToday } from '../../shared/lib/date'
 import { useTour } from '../../app/providers/tourContext'
 import { useCorporateIdentity } from '../../features/profile/useCorporateIdentity'
 import { CorporateIdentityPanel } from '../../features/profile/CorporateIdentityPanel'
 import { assignmentFromPerson, useCorporatePerson } from '../../features/corporate/useCorporatePerson'
 
-type WorkloadForm = { hours: string; minutes: string; effectiveFrom: string; observation: string }
 type ProfileForm = { name: string; email: string; jobTitle: string; activeSquadId: string }
 
-const initialForm = (): WorkloadForm => ({ hours: '8', minutes: '0', effectiveFrom: getCorporateToday(), observation: '' })
 const emptyProfileForm: ProfileForm = { name: '', email: '', jobTitle: '', activeSquadId: '' }
-
-function toDailyMinutes(form: WorkloadForm) {
-  const hours = Number(form.hours)
-  const minutes = Number(form.minutes)
-  if (!Number.isInteger(hours) || hours < 0 || hours > 24 || !Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
-    throw new Error('Informe horas entre 0 e 24 e minutos entre 0 e 59.')
-  }
-  const total = hours * 60 + minutes
-  if (total <= 0 || total > 24 * 60) throw new Error('A carga diária deve ser maior que zero e de no máximo 24 horas.')
-  return total
-}
 
 export function PerfilPage() {
   const navigate = useNavigate()
   const { startTour } = useTour()
   const profileState = useProfile()
-  // Login Microsoft: dados pessoais vêm da conta corporativa. Os dados profissionais locais
-  // (assinatura, carga horária) só aparecem quando existirem para este usuário.
+  // Login Microsoft: dados pessoais vêm da conta corporativa.
   const corporateIdentity = useCorporateIdentity()
   const showLocalProfileError = Boolean(profileState.error) && !corporateIdentity
   // Login Microsoft: equipe, supervisor e cargo do banco de dados (definidos pela diretoria).
   const { corporate, person } = useCorporatePerson()
-  const [form, setForm] = useState<WorkloadForm>(initialForm)
   const [profileForm, setProfileForm] = useState<ProfileForm>(emptyProfileForm)
   const [isEditing, setEditing] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
@@ -48,7 +30,6 @@ export function PerfilPage() {
   const [signatureError, setSignatureError] = useState<string | null>(null)
   const signatureRef = useRef<SignatureCanvas | null>(null)
 
-  const updateField = (field: InitialWorkloadFormField, value: string) => setForm((current) => ({ ...current, [field]: value }))
   const updateProfileField = (field: keyof ProfileForm, value: string) => setProfileForm((current) => ({ ...current, [field]: value }))
 
   useEffect(() => {
@@ -128,22 +109,8 @@ export function PerfilPage() {
     }
   }
 
-  async function submitWorkload() {
-    setFeedback(null)
-    setOperationError(null)
-    try {
-      const dailyMinutes = toDailyMinutes(form)
-      if (profileState.data?.workloadVersions.length) return
-      await profileState.createInitialWorkload(dailyMinutes, form.effectiveFrom)
-      setFeedback('Carga horária inicial cadastrada.')
-      setForm(initialForm())
-    } catch (error) {
-      setOperationError(error instanceof Error ? error.message : 'Não foi possível salvar a carga horária.')
-    }
-  }
-
   return (
-    <PageContainer title="Meu perfil" description="Informações profissionais, alocação e carga horária da sessão corporativa.">
+    <PageContainer title="Meu perfil" description="Informações profissionais e alocação da sessão corporativa.">
       {corporateIdentity && <CorporateIdentityPanel identity={corporateIdentity} />}
       {profileState.isLoading && <p aria-live="polite" className="text-sm ui-text-muted">Carregando perfil profissional...</p>}
       {showLocalProfileError && <div role="alert" className="ui-alert-danger rounded-xl p-4 text-sm font-semibold"><p>{profileState.error}</p><button type="button" onClick={() => void profileState.reload()} className="mt-2 underline">Tentar novamente</button></div>}
@@ -211,21 +178,6 @@ export function PerfilPage() {
               <button type="button" onClick={() => void saveSignature()} className="ui-button-primary" disabled={profileState.isSaving}>Salvar Assinatura</button>
             </div>
           </section>
-          {profileState.data.workloadVersions.length === 0 ? (
-            <InitialWorkloadForm
-              {...form}
-              minDate={getCorporateToday()}
-              isSubmitting={profileState.isSaving}
-              onFieldChange={updateField}
-              onSubmit={() => void submitWorkload()}
-            />
-          ) : (
-            <section className="rounded-2xl border ui-border p-5" aria-label="Carga horária administrativa">
-              <h2 className="text-lg font-extrabold ui-heading">Carga horária administrativa</h2>
-              <p className="mt-2 text-sm ui-text-muted">Alterações de carga horária devem ser tratadas pela gestão.</p>
-            </section>
-          )}
-          <WorkloadHistory versions={profileState.data.workloadVersions} />
         </div>
       )}
     </PageContainer>

@@ -1,20 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CollaboratorProfile } from '../profile/types'
 import type { AssignmentSnapshot, Squad } from '../squads/types'
-import type { WorkloadVersion } from '../workloads/types'
 import { profileService } from '../profile/infrastructure/profileService'
 import { resolveCurrentAssignment } from '../profile/currentAssignment'
 import { squadService } from '../squads/infrastructure/squadService'
-import { workloadService } from '../workloads/infrastructure/workloadService'
-import { getCorporateToday } from '../../shared/lib/date'
 import { useSession } from '../session/useSession'
 
 type ProfileData = {
   profile: CollaboratorProfile
   assignment: AssignmentSnapshot | null
   squads: Squad[]
-  workloadVersions: WorkloadVersion[]
-  currentWorkload: WorkloadVersion | null
 }
 
 type ProfileState = { data: ProfileData | null; isLoading: boolean; error: string | null }
@@ -31,10 +26,9 @@ export function useProfile() {
     }
     setState((current) => ({ ...current, isLoading: true, error: null }))
     try {
-      const [profile, squads, workloadVersions] = await Promise.all([
+      const [profile, squads] = await Promise.all([
         profileService.getById(sessionProfile.id),
         squadService.listActive(),
-        workloadService.listVersions(sessionProfile.id),
       ])
       if (!profile) throw new Error('Perfil profissional não encontrado.')
       setState({
@@ -42,8 +36,6 @@ export function useProfile() {
           profile,
           assignment: await resolveCurrentAssignment(profile.id),
           squads,
-          workloadVersions,
-          currentWorkload: await workloadService.getCurrent(profile.id, getCorporateToday()),
         },
         isLoading: false,
         error: null,
@@ -74,6 +66,5 @@ export function useProfile() {
     updateProfile: (input: { name: string; email: string; jobTitle: string; activeSquadId: string }) => runAndReload((collaboratorId) => profileService.updateProfile(collaboratorId, input)),
     updateSignature: (assinaturaBase64: string) => runAndReload((collaboratorId) => profileService.updateSignature(collaboratorId, assinaturaBase64)),
     changeSquad: (squadId: string) => runAndReload((collaboratorId) => profileService.changeActiveSquad(collaboratorId, squadId)),
-    createInitialWorkload: (dailyMinutes: number, effectiveFrom: string) => runAndReload((collaboratorId) => workloadService.createInitial(collaboratorId, dailyMinutes, effectiveFrom)),
   }
 }

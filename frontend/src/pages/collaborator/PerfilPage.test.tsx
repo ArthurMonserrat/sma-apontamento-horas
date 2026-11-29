@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { useProfile } from '../../features/collaborator/useProfile'
-import { demoAssignmentSnapshot, demoCollaborator, demoSquads, demoWorkloadVersions } from '../../demo/fixtures/demoData'
+import { demoAssignmentSnapshot, demoCollaborator, demoSquads } from '../../demo/fixtures/demoData'
 import { PerfilPage } from './PerfilPage'
 
 const { useProfileMock, useCorporateIdentityMock } = vi.hoisted(() => ({ useProfileMock: vi.fn(), useCorporateIdentityMock: vi.fn() }))
@@ -29,12 +29,10 @@ beforeEach(() => {
       profile: { ...demoCollaborator, assinaturaBase64: signature },
       assignment: demoAssignmentSnapshot,
       squads: demoSquads,
-      workloadVersions: demoWorkloadVersions,
-      currentWorkload: demoWorkloadVersions[0],
     },
     isLoading: false, isSaving: false, error: null,
     reload: vi.fn(), updateProfile: vi.fn(), updateSignature: vi.fn(),
-    changeSquad: vi.fn(), createInitialWorkload: vi.fn(),
+    changeSquad: vi.fn(),
   }
   useProfileMock.mockImplementation(() => state)
   useCorporateIdentityMock.mockReturnValue(null)
@@ -68,10 +66,12 @@ describe('assinatura no perfil', () => {
     expect([...container.querySelectorAll('button')].map((button) => button.textContent)).toContain('Salvar Assinatura')
   })
 
-  it('não oferece solicitação de mudança de carga ao colaborador', () => {
+  it('não exibe cadastro, histórico ou alteração de carga ao colaborador', () => {
     expect(container.textContent).not.toContain('Solicitar alteração de carga')
     expect(container.textContent).not.toContain('Solicitações de alteração')
-    expect(container.textContent).toContain('Carga horária administrativa')
+    expect(container.textContent).not.toContain('Cadastrar carga diária inicial')
+    expect(container.textContent).not.toContain('Histórico de cargas')
+    expect(container.textContent).not.toContain('Carga horária administrativa')
   })
 
   it('preserva os campos profissionais em edição quando o perfil recarrega após salvar a assinatura', async () => {
