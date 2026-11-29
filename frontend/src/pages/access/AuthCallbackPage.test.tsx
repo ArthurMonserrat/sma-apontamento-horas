@@ -68,7 +68,7 @@ describe('AuthCallbackPage', () => {
   })
 
   it('ignora destino externo ou desconhecido salvo antes do callback', async () => {
-    sessionStorage.setItem('sma:oauth-destination', 'https://banco2.example.com')
+    sessionStorage.setItem('sma:oauth-destination', '/?modulo=desconhecido')
 
     await act(async () => root.render(<AuthCallbackPage />))
 

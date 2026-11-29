@@ -7,7 +7,7 @@ import { AppRoutes } from './AppRoutes'
 import appRoutesSource from './AppRoutes.tsx?raw'
 
 describe('rota raiz do ecossistema', () => {
-  it('renderiza a seleção de bancos diretamente em /', () => {
+  it('renderiza a entrada única do Banco 1 diretamente em /', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter initialEntries={['/']}>
         <ThemeContext.Provider value={{ theme: 'light', toggleTheme: () => undefined }}>
@@ -18,8 +18,8 @@ describe('rota raiz do ecossistema', () => {
       </MemoryRouter>,
     )
 
-    expect(markup).toContain('Apontamento 1')
-    expect(markup).toContain('Apontamento 2')
+    expect(markup).toContain('Apontamento de horas')
+    expect(markup).not.toContain('Apontamento 2')
   })
 
   it('preserva o contrato completo de paths, perfis e fallback', () => {

@@ -294,6 +294,8 @@ describe('tokens institucionais e contraste', () => {
     expect(stylesheet).toContain('color: var(--color-eyebrow)')
     expect(stylesheet).toContain('.ui-alert-danger')
     expect(stylesheet).toContain('background: var(--status-danger-surface)')
+    expect(stylesheet).toContain('.ui-badge-secondary')
+    expect(stylesheet).toContain('color: var(--color-eyebrow)')
   })
 
   it('mantem a logo como etiqueta branca sem filtros ou blend no tema escuro', () => {
