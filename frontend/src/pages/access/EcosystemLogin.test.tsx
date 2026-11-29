@@ -27,17 +27,18 @@ describe('EcosystemLogin', () => {
     const markup = renderEcosystemLogin()
 
     expect(markup).toContain('Apontamento de horas')
+    expect(markup).toContain('access-layout')
+    expect(markup).toContain('Registre e acompanhe suas horas')
+    expect(markup).toContain('Entrar com a Microsoft')
     expect(markup).not.toContain('Ecossistema SM&amp;A')
     expect(markup).not.toContain('Selecione o sistema que deseja acessar')
-    expect(markup).toContain('flex flex-col items-center justify-center gap-3')
-    expect(markup).toContain('Entrar')
     expect(markup).not.toContain('Apontamento 1')
     expect(markup).not.toContain('Apontamento 2')
     expect(markup).not.toContain('3º e 7º andar')
     expect(markup).not.toContain('1º e 8º andar')
     expect(markup).not.toContain('Gestão consolidada de horas e registros da base principal.')
     expect(markup).not.toContain('Escolha seu perfil')
-    expect(markup).not.toContain('transparent')
+    expect(markup).not.toContain('brand-mark__image-frame')
   })
 
   it('aceita somente o destino interno do Banco 1 no retorno OAuth', () => {

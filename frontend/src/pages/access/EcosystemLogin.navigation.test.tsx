@@ -65,7 +65,7 @@ function renderLogin(path = '/', session: DemoSession | null = null, isLoading =
 describe('acesso ao ecossistema', () => {
   it('inicia o OAuth Supabase e guarda o destino do Banco 1', async () => {
     await act(async () => renderLogin())
-    const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Entrar')
+    const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Entrar com a Microsoft')
 
     await act(async () => button?.click())
 
@@ -106,7 +106,7 @@ describe('acesso ao ecossistema', () => {
   it('com sessão válida, Entrar entra direto sem novo OAuth', async () => {
     await act(async () => renderLogin('/', corporateSession('SUPERVISOR', 'supervisor')))
     expect(container.textContent).toContain('Apontamento de horas')
-    const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Entrar')
+    const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Entrar com a Microsoft')
 
     await act(async () => button?.click())
 

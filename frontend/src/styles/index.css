@@ -515,6 +515,286 @@
     letter-spacing: 0.08em;
   }
 
+  .access-page {
+    position: relative;
+    min-height: 100vh;
+    overflow: hidden;
+    background: var(--color-background);
+    color: var(--color-text);
+  }
+
+  .access-layout {
+    display: grid;
+    min-height: 100vh;
+    grid-template-columns: minmax(0, 1.08fr) minmax(22rem, 0.92fr);
+  }
+
+  .access-hero {
+    position: relative;
+    display: flex;
+    min-height: 100vh;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    padding: clamp(2rem, 5vw, 5rem);
+    background:
+      radial-gradient(circle at 86% 16%, rgb(119 194 164 / 0.12), transparent 22rem),
+      radial-gradient(circle at 18% 8%, rgb(29 97 123 / 0.72), transparent 25rem),
+      linear-gradient(145deg, #092E42 0%, #0F455F 56%, #0A161E 100%);
+    color: var(--color-sidebar-text);
+  }
+
+  .access-hero::before,
+  .access-hero::after {
+    position: absolute;
+    border: 1px solid rgb(119 194 164 / 0.16);
+    content: '';
+    pointer-events: none;
+    transform: rotate(45deg);
+  }
+
+  .access-hero::before {
+    right: -10rem;
+    top: -12rem;
+    height: 28rem;
+    width: 28rem;
+    border-radius: 35%;
+  }
+
+  .access-hero::after {
+    bottom: -13rem;
+    right: 8%;
+    height: 24rem;
+    width: 24rem;
+    border-radius: 30%;
+  }
+
+  .access-hero__brand,
+  .access-hero__copy,
+  .access-hero__footer {
+    position: relative;
+    z-index: 1;
+  }
+
+  .access-brand {
+    display: inline-flex;
+    width: min(15rem, 58vw);
+  }
+
+  .access-brand__logo {
+    display: block;
+    height: auto;
+    width: 100%;
+    filter: brightness(0) invert(1);
+  }
+
+  .access-hero__copy {
+    max-width: 39rem;
+    padding-block: clamp(3rem, 10vh, 8rem);
+  }
+
+  .access-hero__eyebrow {
+    color: #9BD7BE;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.22em;
+  }
+
+  .access-hero__copy h1 {
+    margin-top: 1rem;
+    max-width: 34rem;
+    color: var(--color-sidebar-text);
+    font-size: clamp(2.75rem, 6vw, 5.5rem);
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+  }
+
+  .access-hero__rule {
+    display: block;
+    height: 0.35rem;
+    width: 4.5rem;
+    margin-top: 2rem;
+    border-radius: 9999px;
+    background: var(--color-navigation-active);
+  }
+
+  .access-hero__lead {
+    max-width: 31rem;
+    margin-top: 2rem;
+    color: #CBD5E1;
+    font-size: clamp(1rem, 1.6vw, 1.25rem);
+    line-height: 1.7;
+  }
+
+  .access-hero__highlights {
+    display: grid;
+    gap: 1rem;
+    margin-top: 2.5rem;
+    color: var(--color-sidebar-text);
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .access-hero__highlights li {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+
+  .access-hero__highlights span {
+    display: inline-flex;
+    height: 2.25rem;
+    width: 2.25rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgb(119 194 164 / 0.2);
+    border-radius: 0.75rem;
+    background: rgb(119 194 164 / 0.11);
+    color: var(--color-navigation-active);
+    font-size: 1.1rem;
+  }
+
+  .access-hero__footer {
+    color: #B9C7D1;
+    font-size: 0.8rem;
+  }
+
+  .access-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: clamp(1.25rem, 5vw, 5rem);
+    background:
+      radial-gradient(circle at 50% 12%, color-mix(in srgb, var(--color-primary) 12%, transparent), transparent 22rem),
+      var(--color-background);
+  }
+
+  .access-panel__card {
+    width: min(100%, 28rem);
+    border: 1px solid var(--color-border);
+    border-top: 0.35rem solid var(--color-secondary);
+    border-radius: 1.5rem;
+    background: var(--color-surface-raised);
+    padding: clamp(1.5rem, 4vw, 2.5rem);
+    box-shadow: 0 24px 70px var(--color-shadow);
+  }
+
+  .access-panel__icon {
+    display: inline-flex;
+    height: 3rem;
+    width: 3rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.9rem;
+    background: var(--color-secondary);
+    color: var(--color-primary-contrast);
+  }
+
+  .access-panel__card .ui-badge-secondary {
+    margin-top: 1.5rem;
+  }
+
+  .access-panel__card h2 {
+    margin-top: 1.25rem;
+    color: var(--color-text);
+    font-size: clamp(1.7rem, 3vw, 2.25rem);
+    font-weight: 800;
+    letter-spacing: -0.04em;
+  }
+
+  .access-panel__description {
+    margin-top: 0.75rem;
+    color: var(--color-text-muted);
+    line-height: 1.65;
+  }
+
+  .access-panel__login-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 2rem;
+  }
+
+  .access-panel__microsoft-icon {
+    display: grid;
+    height: 1.25rem;
+    width: 1.25rem;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
+  }
+
+  .access-panel__microsoft-icon span:nth-child(1) { background: #F25022; }
+  .access-panel__microsoft-icon span:nth-child(2) { background: #7FBA00; }
+  .access-panel__microsoft-icon span:nth-child(3) { background: #00A4EF; }
+  .access-panel__microsoft-icon span:nth-child(4) { background: #FFB900; }
+
+  .access-panel__separator {
+    height: 1px;
+    margin-top: 2rem;
+    background: var(--color-border);
+  }
+
+  .access-panel__privacy {
+    margin-top: 1.25rem;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    text-align: center;
+  }
+
+  .access-panel__error {
+    margin-top: 1.25rem;
+    border: 1px solid var(--status-danger-border);
+    border-radius: 0.75rem;
+    background: var(--status-danger-surface);
+    color: var(--status-danger-text);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 900px) {
+    .access-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .access-hero {
+      min-height: auto;
+      padding-bottom: 3rem;
+    }
+
+    .access-hero__copy {
+      padding-block: 4rem 2rem;
+    }
+
+    .access-hero__footer {
+      display: none;
+    }
+
+    .access-panel {
+      min-height: auto;
+      padding-block: 3rem 4rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .access-hero {
+      padding: 1.5rem;
+    }
+
+    .access-hero__copy h1 {
+      font-size: clamp(2.5rem, 13vw, 4rem);
+    }
+
+    .access-panel {
+      padding-inline: 1rem;
+    }
+  }
+
   .profile-card {
     transition-property: transform, border-color, box-shadow;
     transition-duration: 300ms;
