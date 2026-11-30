@@ -12,7 +12,7 @@ import { useCorporatePerson } from '../../features/corporate/useCorporatePerson'
 import { getCorporateToday, getMonthKey, getMonthRange, isIsoDate } from '../../shared/lib/date'
 
 export function ColaboradorPage() {
-  const { profile } = useSession()
+  const { profile, session } = useSession()
   const { corporate, person } = useCorporatePerson()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -53,7 +53,7 @@ export function ColaboradorPage() {
     navigate(`/colaborador/apontamentos/novo?date=${date}`)
   }
 
-  if (!profile) {
+  if (!profile && !corporate) {
     return (
       <PageContainer title="Visão geral" description="Preparando seu ambiente de apontamento.">
         <p className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted" aria-live="polite">Carregando seu perfil…</p>
@@ -61,14 +61,15 @@ export function ColaboradorPage() {
     )
   }
   // Login Microsoft: cargo e supervisão definidos pela diretoria (banco de dados).
-  const jobTitle = (corporate ? person?.jobTitle : profile.jobTitle) || 'Cargo não definido'
+  const displayName = corporate ? person?.name ?? session?.name ?? 'Colaborador' : profile?.name ?? 'Colaborador'
+  const jobTitle = (corporate ? person?.jobTitle : profile?.jobTitle) || 'Cargo não definido'
   const contextDescription = dashboard.data
     ? `${jobTitle} · ${dashboard.data.assignment?.squadName ?? (corporate ? 'Equipe não definida' : 'Squad não definida')} · Supervisão: ${dashboard.data.assignment?.supervisorName || 'não definida'}.`
     : `${jobTitle} · Carregando contexto profissional.`
 
   return (
     <PageContainer
-      title={`Olá, ${profile.name}`}
+      title={`Olá, ${displayName}`}
       description={contextDescription}
       contained={false}
     >
