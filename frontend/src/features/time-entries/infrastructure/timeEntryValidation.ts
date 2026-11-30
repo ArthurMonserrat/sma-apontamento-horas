@@ -12,8 +12,6 @@ export function normalizeCreateData(data: CreateTimeEntryData): CreateTimeEntryD
   if (data.endDate && data.endDate < data.entryDate) throw new Error('A data final deve ser igual ou posterior à data inicial.')
   if (!contractorNumber || contractorNumber.length > MAX_PROJECT_CODE_LENGTH) throw new Error('Informe um número de projeto ou obra válido.')
   if (!data.activityId) throw new Error('Informe a atividade.')
-  if ((data.primaryCode?.trim().length ?? 0) > 160) throw new Error('Código primário inválido.')
-  if ((data.secondaryCode?.trim().length ?? 0) > 160) throw new Error('Código secundário inválido.')
   if ((data.funcaoContrato?.trim().length ?? 0) > 160) throw new Error('Função contratual inválida.')
   const startTime = data.startTime?.trim() || undefined
   const endTime = data.endTime?.trim() || undefined
@@ -32,8 +30,6 @@ export function normalizeCreateData(data: CreateTimeEntryData): CreateTimeEntryD
     ldDocument: undefined,
     projectId: undefined,
     projectActivityId: undefined,
-    primaryCode: data.primaryCode?.trim() || undefined,
-    secondaryCode: data.secondaryCode?.trim() || undefined,
     funcaoContrato: data.funcaoContrato?.trim() || undefined,
     startTime,
     endTime,

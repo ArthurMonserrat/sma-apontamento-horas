@@ -30,8 +30,6 @@ export type HistoryFiltersValue = {
   startDate: string
   endDate: string
   contractorNumber: string
-  primaryCode: string
-  secondaryCode: string
   activityId: string
   funcaoContrato: string
   status: EntrySituationFilter
@@ -67,8 +65,6 @@ function createInitialFilters(date = today): HistoryFiltersValue {
     startDate: `${getMonthKey(safeDate)}-01`,
     endDate: safeDate,
     contractorNumber: '',
-    primaryCode: '',
-    secondaryCode: '',
     activityId: '',
     funcaoContrato: '',
     status: 'ACTIVE',
@@ -126,8 +122,6 @@ export function useTimeEntryHistory() {
         cursor,
         filters: {
           contractorNumber: filters.contractorNumber.trim() || undefined,
-          primaryCode: filters.primaryCode.trim() || undefined,
-          secondaryCode: filters.secondaryCode.trim() || undefined,
           activityId: filters.activityId || undefined,
           funcaoContrato: filters.funcaoContrato.trim() || undefined,
           status: toServiceStatusFilter(filters.status),

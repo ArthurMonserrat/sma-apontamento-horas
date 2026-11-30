@@ -6,7 +6,7 @@
 - [x] Item 1 — sessão corporativa e perfil real. Commit pendente neste momento.
 - [x] Item 2 — histórico Supabase. Commit pendente neste momento.
 - [x] Item 3 — Visão geral/calendário. Commit pendente neste momento.
-- [ ] Item 4 — remoção de códigos primário/secundário.
+- [x] Item 4 — remoção de códigos primário/secundário. Commit pendente neste momento.
 - [ ] Item 5 — validações de data.
 - [ ] Item 6 — detalhamento e RDO.
 - [ ] Item 7 — rodapé da sidebar.

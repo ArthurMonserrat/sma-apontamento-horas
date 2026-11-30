@@ -58,8 +58,6 @@ describe('validações e formatação', () => {
   const validData = {
     entryDate: monday,
     contractorNumber: '20V159E',
-    primaryCode: 'PRIM-01',
-    secondaryCode: 'SEC-02',
     activityId: 'activity-project-design',
     startTime: '08:00',
     endTime: '17:00',
@@ -115,8 +113,6 @@ describe('validações e formatação', () => {
     const manualData = {
       entryDate: monday,
       contractorNumber: '20V159E',
-      primaryCode: 'PRIM-01',
-      secondaryCode: 'SEC-02',
       activityId: 'activity-project-design',
       startTime: '08:00',
       endTime: '17:00',
@@ -125,10 +121,6 @@ describe('validações e formatação', () => {
     } as unknown as CreateTimeEntryData
 
     expect(validateTimeEntry(manualData, demoActivities)).toEqual({})
-  })
-
-  it('aceita códigos manuais vazios', () => {
-    expect(validateTimeEntry({ ...validData, primaryCode: '', secondaryCode: '' }, demoActivities)).toEqual({})
   })
 
   it('formata minutos positivos em HH:MM', () => expect(formatMinutes(125)).toBe('02:05'))

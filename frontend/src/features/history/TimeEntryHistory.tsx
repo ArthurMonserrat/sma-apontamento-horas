@@ -35,7 +35,7 @@ export function TimeEntryHistory() {
 
   return (
     <div className="space-y-5">
-      <HistoryFilters value={history.draftFilters} onChange={history.setDraftFilters} onApply={history.applyFilters} isCorporate={history.isCorporate} />
+      <HistoryFilters value={history.draftFilters} onChange={history.setDraftFilters} onApply={history.applyFilters} />
       {history.feedback && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">{history.feedback}</p>}
       {history.error && <div role="alert" className="ui-alert-danger rounded-xl p-4 text-sm"><p>{history.error}</p><button type="button" onClick={() => void history.reload()} className="mt-2 font-bold underline">Tentar novamente</button></div>}
       {history.isLoading && <p aria-live="polite" className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted">Carregando histórico…</p>}
@@ -66,8 +66,6 @@ export function TimeEntryHistory() {
                     </div>
                     <p className="mt-2 text-sm ui-text-subtle">{activity} · {formatMinutes(entry.durationMinutes)}</p>
                     <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                      <div><dt className="font-bold ui-text-subtle">Código primário</dt><dd>{entry.primaryCode || 'Não informado'}</dd></div>
-                      <div><dt className="font-bold ui-text-subtle">Código secundário</dt><dd>{entry.secondaryCode || 'Não informado'}</dd></div>
                       <div><dt className="font-bold ui-text-subtle">Squad registrada</dt><dd>{entry.assignmentSnapshot?.squadName ?? 'Não disponível (legado)'}</dd></div>
                       <div><dt className="font-bold ui-text-subtle">Supervisor registrado</dt><dd>{entry.assignmentSnapshot?.supervisorName ?? 'Não disponível (legado)'}</dd></div>
                       <div><dt className="font-bold ui-text-subtle">Situação da jornada</dt><dd>{getCalendarVisualState(row.summary).label}</dd></div>

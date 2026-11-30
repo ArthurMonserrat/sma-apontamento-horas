@@ -87,7 +87,5 @@ export function validateTimeEntry(
     errors.startTime = 'Informe um intervalo de horas válido, com o fim posterior ao início.'
   }
   if (contractorNumber.length > 160) errors.contractorNumber = 'Use no máximo 160 caracteres.'
-  if ((data.primaryCode?.trim().length ?? 0) > 160) errors.primaryCode = 'Use no máximo 160 caracteres.'
-  if ((data.secondaryCode?.trim().length ?? 0) > 160) errors.secondaryCode = 'Use no máximo 160 caracteres.'
   return errors
 }

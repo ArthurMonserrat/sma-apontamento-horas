@@ -11,13 +11,13 @@ import { TimeEntryFields } from './TimeEntryFields'
 import type { TimeEntryFormValues } from './useTimeEntryForm'
 
 const values: TimeEntryFormValues = {
-  startDate: '2026-07-20', endDate: '2026-07-20', weekdaysOnly: true, contractorNumber: '', primaryCode: '', secondaryCode: '', activityId: '',
+  startDate: '2026-07-20', endDate: '2026-07-20', weekdaysOnly: true, contractorNumber: '', activityId: '',
   startTime: '', endTime: '', hours: '8', minutes: '0', details: '', funcaoContrato: '', editReason: '',
 }
 
 const filters: HistoryFiltersValue = {
   mode: 'MONTH', day: '2026-07-20', month: '2026-07', startDate: '2026-07-01', endDate: '2026-07-20',
-  contractorNumber: '', primaryCode: '', secondaryCode: '', activityId: '', funcaoContrato: '', status: 'ACTIVE',
+  contractorNumber: '', activityId: '', funcaoContrato: '', status: 'ACTIVE',
 }
 
 describe('markup acessível de apontamentos e histórico', () => {
@@ -94,8 +94,8 @@ describe('markup acessível de apontamentos e histórico', () => {
     expect(markup).toContain('aria-label="Filtros do histórico"')
     expect(markup).toContain('for="history-mode"')
     expect(markup).toContain('for="history-contractor"')
-    expect(markup).toContain('for="history-primary-code"')
-    expect(markup).toContain('for="history-secondary-code"')
+    expect(markup).toContain('for="history-activity"')
+    expect(markup).toContain('for="history-function"')
     expect(markup).toContain('Número do projeto / obra')
     expect(markup).not.toContain('Cliente')
     expect(markup).not.toContain('Disciplina')

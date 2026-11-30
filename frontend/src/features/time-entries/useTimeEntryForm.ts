@@ -19,8 +19,6 @@ export type TimeEntryFormValues = {
   endDate: string
   weekdaysOnly: boolean
   contractorNumber: string
-  primaryCode: string
-  secondaryCode: string
   funcaoContrato: string
   activityId: string
   startTime: string
@@ -36,8 +34,6 @@ const emptyValues = (entryDate: string): TimeEntryFormValues => ({
   endDate: entryDate,
   weekdaysOnly: true,
   contractorNumber: '',
-  primaryCode: '',
-  secondaryCode: '',
   activityId: '',
   startTime: '',
   endTime: '',
@@ -54,8 +50,6 @@ function valuesFromEntry(entry: TimeEntry): TimeEntryFormValues {
     endDate: entry.entryDate,
     weekdaysOnly: true,
     contractorNumber: entry.contractorNumber ?? '',
-    primaryCode: entry.primaryCode ?? '',
-    secondaryCode: entry.secondaryCode ?? '',
     funcaoContrato: entry.funcaoContrato ?? '',
     activityId: entry.activityId,
     startTime: entry.startTime ?? '',
@@ -154,8 +148,6 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
         ...current,
         contractorNumber: lastEntry.contractorNumber ?? lastEntry.projectCode ?? '',
         activityId: lastEntry.activityId,
-        primaryCode: lastEntry.primaryCode ?? '',
-        secondaryCode: lastEntry.secondaryCode ?? '',
         funcaoContrato: lastEntry.funcaoContrato ?? '',
         startTime: lastEntry.startTime ?? '',
         endTime: lastEntry.endTime ?? '',
@@ -198,8 +190,6 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       endDate: effectiveEndDate,
       weekdaysOnly: effectiveWeekdaysOnly,
       contractorNumber: projectNumber,
-      primaryCode: values.primaryCode,
-      secondaryCode: values.secondaryCode,
       funcaoContrato: values.funcaoContrato,
       startTime: values.startTime,
       endTime: values.endTime,

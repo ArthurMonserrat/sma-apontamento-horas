@@ -7,8 +7,6 @@ type RdoFormData = {
   entryDate?: string
   startDate?: string
   contractorNumber: string
-  primaryCode?: string
-  secondaryCode?: string
   funcaoContrato?: string
   startTime?: string
   endTime?: string
@@ -50,8 +48,6 @@ export function buildRdoData(values: RdoFormData, context: RdoContext) {
     duration: formatMinutes(hours * 60 + minutes),
     startTime: values.startTime?.trim() || '',
     endTime: values.endTime?.trim() || '',
-    primaryCode: values.primaryCode?.trim() ?? '',
-    secondaryCode: values.secondaryCode?.trim() ?? '',
     activity: context.activityName ?? '', details: values.details.trim(),
     assinaturaBase64: context.assinaturaBase64,
   }
@@ -59,7 +55,7 @@ export function buildRdoData(values: RdoFormData, context: RdoContext) {
 
 export function rdoFileName(data: RdoData) {
   const safe = (value: string) => [...value].map((char) => char.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(char) ? '_' : char).join('').replace(/[. ]+$/g, '').slice(0, 70)
-  return ['RDO', data.date, safe(data.contractorNumber), safe(data.primaryCode)].filter(Boolean).join('_') + '.pdf'
+  return ['RDO', data.date, safe(data.contractorNumber)].filter(Boolean).join('_') + '.pdf'
 }
 
 export function rdoWordFileName(data: RdoData) {
@@ -80,7 +76,7 @@ export function generateRdoWord(data: RdoData) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({ children: [wordCell('Contratada', data.contractor), wordCell('Projeto / obra', data.contractorNumber), wordCell('Data', formatDatePtBr(data.date))] }),
-      new TableRow({ children: [wordCell('Código primário', data.primaryCode), wordCell('Código secundário', data.secondaryCode), wordCell('Total de horas', data.duration)] }),
+      new TableRow({ children: [wordCell('Função contratual', data.category), wordCell('Total de horas', data.duration), wordCell('Atividade', data.activity)] }),
       new TableRow({ children: [wordCell('Hora de início', data.startTime), wordCell('Hora de fim', data.endTime), wordCell('Intervalo informado', data.startTime && data.endTime ? `${data.startTime} às ${data.endTime}` : '')] }),
     ],
   })
@@ -178,8 +174,8 @@ export function generateRdo(data: RdoData, logo: Uint8Array) {
       { label: 'Data', value: formatDatePtBr(data.date), width: width - 187 },
     ])
     y = drawRow(y, [
-      { label: 'Código primário', value: data.primaryCode, width: width / 2 },
-      { label: 'Código secundário', value: data.secondaryCode, width: width / 2 },
+      { label: 'Atividade realizada', value: data.activity, width: width / 2 },
+      { label: 'Função contratual', value: data.category, width: width / 2 },
     ])
     y = drawSection('PROFISSIONAL', y)
     y = drawRow(y, [

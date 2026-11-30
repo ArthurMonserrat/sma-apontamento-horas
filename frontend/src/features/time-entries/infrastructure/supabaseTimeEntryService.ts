@@ -28,8 +28,6 @@ export type Banco1TimeEntryRow = {
   client_name: string
   project_code: string
   contractor_number: string | null
-  primary_code?: string | null
-  secondary_code?: string | null
   funcao_contrato?: string | null
   start_time?: string | null
   end_time?: string | null
@@ -66,8 +64,6 @@ export function timeEntryFromRow(row: Banco1TimeEntryRow): TimeEntry {
     clientName: row.client_name,
     projectCode: row.project_code,
     contractorNumber: row.contractor_number ?? undefined,
-    primaryCode: row.primary_code ?? undefined,
-    secondaryCode: row.secondary_code ?? undefined,
     funcaoContrato: row.funcao_contrato ?? undefined,
     startTime: row.start_time?.slice(0, 5) ?? undefined,
     endTime: row.end_time?.slice(0, 5) ?? undefined,
@@ -97,8 +93,6 @@ function contentColumns(data: CreateTimeEntryData) {
     client_name: data.clientName ?? null,
     project_code: data.contractorNumber ?? data.projectCode ?? '',
     contractor_number: data.contractorNumber?.trim() ? data.contractorNumber.trim() : null,
-    primary_code: data.primaryCode?.trim() || null,
-    secondary_code: data.secondaryCode?.trim() || null,
     funcao_contrato: data.funcaoContrato?.trim() || null,
     start_time: data.startTime?.trim() || null,
     end_time: data.endTime?.trim() || null,
@@ -237,8 +231,6 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       .gte('entry_date', query.startDate)
       .lte('entry_date', query.endDate)
     if (filters.contractorNumber) request = request.ilike('contractor_number', `%${escapeLike(filters.contractorNumber)}%`)
-    if (filters.primaryCode) request = request.ilike('primary_code', `%${escapeLike(filters.primaryCode)}%`)
-    if (filters.secondaryCode) request = request.ilike('secondary_code', `%${escapeLike(filters.secondaryCode)}%`)
     if (filters.activityId) request = request.eq('activity_id', filters.activityId)
     if (filters.funcaoContrato) request = request.ilike('funcao_contrato', `%${escapeLike(filters.funcaoContrato)}%`)
     if (filters.status) request = filters.status === 'ACTIVE' ? request.neq('status', 'CANCELLED') : request.eq('status', filters.status)
@@ -330,8 +322,6 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const normalized = normalizeCreateData({
       entryDate: overrides.entryDate ?? entry.entryDate,
       contractorNumber: overrides.contractorNumber ?? entry.contractorNumber,
-      primaryCode: overrides.primaryCode ?? entry.primaryCode,
-      secondaryCode: overrides.secondaryCode ?? entry.secondaryCode,
       funcaoContrato: overrides.funcaoContrato ?? entry.funcaoContrato,
       startTime: overrides.startTime ?? entry.startTime,
       endTime: overrides.endTime ?? entry.endTime,

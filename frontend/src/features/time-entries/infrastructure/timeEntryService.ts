@@ -33,8 +33,6 @@ export const TIME_ENTRY_STORAGE_KEY = 'apontamentos_sma'
 
 export type TimeEntryFilters = {
   contractorNumber?: string
-  primaryCode?: string
-  secondaryCode?: string
   activityId?: string
   funcaoContrato?: string
   status?: TimeEntry['status']
@@ -253,8 +251,6 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
     const entries = (this.read().data.entriesByCollaborator[query.collaboratorId] ?? [])
       .filter((entry) => entry.entryDate >= query.startDate && entry.entryDate <= query.endDate)
       .filter((entry) => !filters.contractorNumber || (entry.contractorNumber ?? entry.projectCode).toLocaleLowerCase().includes(filters.contractorNumber.toLocaleLowerCase()))
-      .filter((entry) => !filters.primaryCode || (entry.primaryCode ?? '').toLocaleLowerCase().includes(filters.primaryCode.toLocaleLowerCase()))
-      .filter((entry) => !filters.secondaryCode || (entry.secondaryCode ?? '').toLocaleLowerCase().includes(filters.secondaryCode.toLocaleLowerCase()))
       .filter((entry) => !filters.activityId || entry.activityId === filters.activityId)
       .filter((entry) => !filters.funcaoContrato || (entry.funcaoContrato ?? '').toLocaleLowerCase().includes(filters.funcaoContrato.toLocaleLowerCase()))
       .filter((entry) => !filters.status || (filters.status === 'ACTIVE' ? entry.status !== 'CANCELLED' : entry.status === filters.status))
