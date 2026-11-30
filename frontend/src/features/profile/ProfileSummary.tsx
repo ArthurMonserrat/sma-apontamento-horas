@@ -1,8 +1,14 @@
-import type { CollaboratorProfile } from './types'
 import type { AssignmentSnapshot } from '../squads/types'
 
+type ProfileIdentity = {
+  name: string
+  email: string
+  jobTitle: string
+  active: boolean
+}
+
 type ProfileSummaryProps = {
-  profile: CollaboratorProfile
+  profile: ProfileIdentity
   assignment: AssignmentSnapshot | null
   /** Cargo definido pela diretoria (login Microsoft); sem ele, usa o cargo do perfil. */
   jobTitle?: string | null

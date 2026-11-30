@@ -48,6 +48,12 @@ function SidebarContent({ onNavigate }: SidebarContentProps) {
               <p className="mt-0.5 text-xs leading-tight text-[var(--color-sidebar-text-muted)]">{corporateIdentity.roleLabel}</p>
             </div>
           </div>
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-[var(--color-sidebar-surface)] p-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-sidebar-text-muted)]">Equipe</p>
+              <p className="text-xs font-bold leading-tight">{assignment?.squadName ?? 'Não definida'}</p>
+            </div>
+          </div>
         </section>
       )}
       {profile && (
