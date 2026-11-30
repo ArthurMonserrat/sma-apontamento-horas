@@ -4,7 +4,7 @@
 - [x] Dependências instaladas via `pnpm` sem alterar lockfiles.
 - [x] Baseline: typecheck passou; API 88/88 passou; frontend 478/478 passou executando Vitest diretamente.
 - [x] Item 1 — sessão corporativa e perfil real. Commit pendente neste momento.
-- [ ] Item 2 — histórico Supabase.
+- [x] Item 2 — histórico Supabase. Commit pendente neste momento.
 - [ ] Item 3 — Visão geral/calendário.
 - [ ] Item 4 — remoção de códigos primário/secundário.
 - [ ] Item 5 — validações de data.

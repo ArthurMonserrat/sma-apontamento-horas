@@ -13,6 +13,7 @@ type DaySummaryInput = {
   entries: TimeEntry[]
   events: CalendarEvent[]
   workloadVersions: WorkloadVersion[]
+  defaultWorkdayMinutes?: number
 }
 
 function eventApplies(event: CalendarEvent, collaboratorId: string, date: string) {
@@ -51,7 +52,7 @@ function deriveVisualState(
 
 export function calculateDaySummary(input: DaySummaryInput): DailySummary {
   const applicableEvents = input.events.filter((event) => eventApplies(event, input.collaboratorId, input.date))
-  const baseExpectedMinutes = getBaseExpectedMinutes(input.date, input.workloadVersions)
+  const baseExpectedMinutes = getBaseExpectedMinutes(input.date, input.workloadVersions, input.defaultWorkdayMinutes !== undefined)
   const adjustedExpectation = calculateAdjustedExpectation(baseExpectedMinutes, applicableEvents)
   const recordedWorkedMinutes = input.entries.reduce((total, entry) => {
     if (entry.collaboratorId !== input.collaboratorId || entry.entryDate !== input.date || !isCountableTimeEntryStatus(entry.status)) return total

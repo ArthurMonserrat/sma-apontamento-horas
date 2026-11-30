@@ -17,7 +17,7 @@ const values: TimeEntryFormValues = {
 
 const filters: HistoryFiltersValue = {
   mode: 'MONTH', day: '2026-07-20', month: '2026-07', startDate: '2026-07-01', endDate: '2026-07-20',
-  contractorNumber: '', primaryCode: '', secondaryCode: '', activityId: '', status: 'ACTIVE',
+  contractorNumber: '', primaryCode: '', secondaryCode: '', activityId: '', funcaoContrato: '', status: 'ACTIVE',
 }
 
 describe('markup acessível de apontamentos e histórico', () => {

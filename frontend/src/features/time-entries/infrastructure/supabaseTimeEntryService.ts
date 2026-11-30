@@ -240,6 +240,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     if (filters.primaryCode) request = request.ilike('primary_code', `%${escapeLike(filters.primaryCode)}%`)
     if (filters.secondaryCode) request = request.ilike('secondary_code', `%${escapeLike(filters.secondaryCode)}%`)
     if (filters.activityId) request = request.eq('activity_id', filters.activityId)
+    if (filters.funcaoContrato) request = request.ilike('funcao_contrato', `%${escapeLike(filters.funcaoContrato)}%`)
     if (filters.status) request = filters.status === 'ACTIVE' ? request.neq('status', 'CANCELLED') : request.eq('status', filters.status)
     const { data, error, count } = await request
       .order('entry_date', { ascending: false })

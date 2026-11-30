@@ -7,6 +7,7 @@ import type { CreateTimeEntryData, TimeEntry, TimeEntryValidationErrors } from '
 import { expandTimeEntryDates } from './domain'
 import { getCorporateToday, isIsoDate } from '../../shared/lib/date'
 import { useSession } from '../session/useSession'
+import { isCorporateSession } from '../session/sessionActor'
 import { areValidDurationParts, hoursAndMinutesToMinutes, timeRangeToMinutes, validateTimeEntry } from './domain'
 import { offlineQueueService } from '../offline/infrastructure/offlineQueueService'
 import type { ParsedRdoDay } from '../rdo/rdoParser'
@@ -69,7 +70,9 @@ function valuesFromEntry(entry: TimeEntry): TimeEntryFormValues {
 type FormMode = 'CREATE' | 'EDIT' | 'DUPLICATE'
 
 export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initialDate: string; entryId?: string; duplicateId?: string }) {
-  const { profile } = useSession()
+  const { profile, session } = useSession()
+  const corporate = isCorporateSession(session)
+  const collaboratorId = corporate ? session?.id ?? null : profile?.id ?? null
   const mode: FormMode = entryId ? 'EDIT' : duplicateId ? 'DUPLICATE' : 'CREATE'
   const sourceId = entryId ?? duplicateId
   const [source, setSource] = useState<TimeEntry | null>(null)
@@ -86,7 +89,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
   const [projectLoadError, setProjectLoadError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!profile) return
+    if (!collaboratorId) return
     const client = getCorporateDataClient()
     if (!client) return
     let active = true
@@ -97,15 +100,15 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       if (active) setProjectLoadError('Não foi possível carregar os projetos. Tente novamente.')
     })
     return () => { active = false }
-  }, [profile])
+  }, [collaboratorId])
 
   const projectCodes = projectCatalog?.map((project) => project.code)
 
   useEffect(() => {
-    if (!profile || !sourceId) return
+    if (!collaboratorId || !sourceId) return
     let active = true
     setIsLoading(true)
-    timeEntryService.getById(profile.id, sourceId)
+    timeEntryService.getById(collaboratorId, sourceId)
       .then((entry) => {
         if (!active) return
         if (!entry) {
@@ -118,7 +121,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       .catch(() => active && setSubmitError('Não foi possível carregar o apontamento.'))
       .finally(() => active && setIsLoading(false))
     return () => { active = false }
-  }, [profile, sourceId])
+  }, [collaboratorId, sourceId])
 
   const setField = useCallback(<Key extends keyof TimeEntryFormValues>(field: Key, value: TimeEntryFormValues[Key]) => {
     setValues((current) => {
@@ -131,12 +134,12 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
   }, [])
 
   const reuseLastEntry = async () => {
-    if (!profile || isReusingLastEntry || mode !== 'CREATE') return false
+    if (!collaboratorId || isReusingLastEntry || mode !== 'CREATE') return false
     setIsReusingLastEntry(true)
     setReuseLastEntryMessage(null)
     try {
       const { items } = await timeEntryService.list({
-        collaboratorId: profile.id,
+        collaboratorId,
         startDate: '1900-01-01',
         endDate: getCorporateToday(),
         pageSize: 1,
@@ -169,7 +172,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
   }
 
   const submit = async (importedRdoDays: ParsedRdoDay[] = []) => {
-    if (!profile || isSubmitting) return false
+    if (!collaboratorId || isSubmitting) return false
     setSubmitError(null)
     setSuccessMessage(null)
     const hasImportedRdo = mode === 'CREATE' && importedRdoDays.length > 0
@@ -212,10 +215,14 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       try {
         const datesToCheck = periodDates.length > 0 ? periodDates : [data.entryDate]
         const [mutationAllowed, dateBlocks] = await Promise.all([
-          mode === 'CREATE' && periodDates.length > 0
-            ? dayApprovalService.canMutateRange(profile.id, periodDates)
-            : dayApprovalService.canMutate(profile.id, data.entryDate),
-          Promise.all(datesToCheck.map((date) => entryDateAvailabilityService.getBlock(profile.id, date))),
+          corporate
+            ? Promise.resolve(true)
+            : mode === 'CREATE' && periodDates.length > 0
+              ? dayApprovalService.canMutateRange(collaboratorId, periodDates)
+              : dayApprovalService.canMutate(collaboratorId, data.entryDate),
+          corporate
+            ? Promise.resolve(datesToCheck.map(() => ({ blocked: false } as Awaited<ReturnType<typeof entryDateAvailabilityService.getBlock>>)))
+            : Promise.all(datesToCheck.map((date) => entryDateAvailabilityService.getBlock(collaboratorId, date))),
         ])
         canMutateDate = mutationAllowed
         dateBlock = dateBlocks.find((block) => block.blocked) ?? { blocked: false }
@@ -224,7 +231,10 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
         return false
       }
     }
-    const validationErrors = validateTimeEntry(data, demoActivities, { today: getCorporateToday(), canMutateDate })
+    const validationActivities = corporate
+      ? [{ id: data.activityId, name: data.activityId, active: true }]
+      : demoActivities
+    const validationErrors = validateTimeEntry(data, validationActivities, { today: getCorporateToday(), canMutateDate })
     if (dateBlock.blocked) validationErrors.entryDate = dateBlock.message
     if (periodDates.some((date) => date > getCorporateToday())) {
       validationErrors.entryDate = 'Não é permitido apontar horas em uma data futura.'
@@ -260,12 +270,12 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     setIsSubmitting(true)
     try {
       if (mode === 'EDIT' && source) {
-        const updated = await timeEntryService.update(profile.id, source.id, source.version, data, values.editReason)
+        const updated = await timeEntryService.update(collaboratorId, source.id, source.version, data, values.editReason)
         setSource(updated)
         setValues(valuesFromEntry(updated))
         setSuccessMessage('Apontamento atualizado com sucesso.')
       } else if (mode === 'DUPLICATE' && source) {
-        await timeEntryService.duplicate(profile.id, source.id, source.version, data)
+        await timeEntryService.duplicate(collaboratorId, source.id, source.version, data)
         setSuccessMessage('Apontamento duplicado com sucesso.')
       } else {
         if (hasImportedRdo) {
@@ -279,23 +289,23 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
             contractorNumber: projectNumber || day.numeroObra,
           }))
           await Promise.all(importedEntries.map(async (entry) => {
-            if (typeof navigator !== 'undefined' && !navigator.onLine) {
-              await offlineQueueService.enqueue({ id: crypto.randomUUID(), status: 'PENDING', collaboratorId: profile.id, data: entry })
+            if (!corporate && typeof navigator !== 'undefined' && !navigator.onLine) {
+              await offlineQueueService.enqueue({ id: crypto.randomUUID(), status: 'PENDING', collaboratorId, data: entry })
               return
             }
-            await timeEntryService.create(profile.id, entry)
+            await timeEntryService.create(collaboratorId, entry)
           }))
           setSuccessMessage(`${importedRdoDays.length} lançamentos do RDO salvos individualmente com sucesso.`)
-        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        } else if (!corporate && typeof navigator !== 'undefined' && !navigator.onLine) {
           await offlineQueueService.enqueue({
             id: crypto.randomUUID(),
             status: 'PENDING',
-            collaboratorId: profile.id,
+            collaboratorId,
             data,
           })
           setSuccessMessage('Sem conexão. Apontamento salvo localmente e aguardando rede.')
         } else {
-          await timeEntryService.create(profile.id, data)
+          await timeEntryService.create(collaboratorId, data)
           setSuccessMessage(periodDates.length > 1
             ? `${periodDates.length} lançamentos salvos com sucesso para o período selecionado.`
             : 'Apontamento salvo com sucesso.')

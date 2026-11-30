@@ -92,6 +92,20 @@ describe('SupabaseTimeEntryService', () => {
     expect(second.nextCursor).toBeNull()
   })
 
+  it('filtra o histórico pela função contratual', async () => {
+    await service.create(ME, { ...baseData, funcaoContrato: 'Engenheiro de campo' })
+    await service.create(ME, { ...baseData, entryDate: '2026-10-27', funcaoContrato: 'Técnico' })
+    const page = await service.list({
+      collaboratorId: ME,
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      pageSize: 10,
+      filters: { funcaoContrato: 'campo' },
+    })
+    expect(page.total).toBe(1)
+    expect(page.items[0]?.funcaoContrato).toBe('Engenheiro de campo')
+  })
+
   it('edita com a versão esperada e recusa versão antiga', async () => {
     const created = await service.create(ME, baseData)
     const updated = await service.update(ME, created.id, 1, { ...baseData, details: 'Novo texto' }, 'Ajuste')

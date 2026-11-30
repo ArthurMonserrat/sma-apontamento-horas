@@ -6,11 +6,13 @@ import { useTimeEntryForm } from './useTimeEntryForm'
 import { CreateRdoButton } from '../rdo/CreateRdoButton'
 import { parseRdo, type ParsedRdoDay } from '../rdo/rdoParser'
 import { useSession } from '../session/useSession'
+import { isCorporateSession } from '../session/sessionActor'
 
 export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const [searchParams] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
-  const { profile } = useSession()
+  const { profile, session } = useSession()
+  const corporateSession = isCorporateSession(session)
   const [rdoDays, setRdoDays] = useState<ParsedRdoDay[]>([])
   const [rdoStatus, setRdoStatus] = useState<'idle' | 'reading' | 'success' | 'error'>('idle')
   const [rdoMessage, setRdoMessage] = useState<string | null>(null)
@@ -42,7 +44,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
     setRdoStatus('reading')
     setRdoMessage('Lendo PDF localmente…')
     try {
-      const parsed = await parseRdo(file, { collaboratorName: profile?.name })
+      const parsed = await parseRdo(file, { collaboratorName: profile?.name ?? session?.name })
       if (parsed.aviso) {
         setRdoDays([])
         setRdoStatus('error')
@@ -101,7 +103,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
         </section>
       )}
 
-      <TimeEntryFields values={controller.values} errors={controller.errors} maxDate={getCorporateToday()} allowBatchMode={controller.mode === 'CREATE'} dateFieldsLocked={rdoDays.length > 0} projectCatalog={controller.projectCatalog} projectCodes={controller.projectCodes} projectLoadError={controller.projectLoadError} onChange={controller.setField} />
+      <TimeEntryFields values={controller.values} errors={controller.errors} maxDate={getCorporateToday()} allowBatchMode={controller.mode === 'CREATE'} dateFieldsLocked={rdoDays.length > 0} projectCatalog={controller.projectCatalog} projectCodes={controller.projectCodes} projectLoadError={controller.projectLoadError} corporateSession={corporateSession} onChange={controller.setField} />
 
       {controller.mode === 'CREATE' && (
         <section className="rounded-2xl border ui-border ui-surface-subtle p-4" aria-labelledby="rdo-import-title">

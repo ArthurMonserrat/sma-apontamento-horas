@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog'
-import { demoActivities } from '../../demo/fixtures/demoData'
 import { formatDatePtBr } from '../../shared/lib/date'
 import { formatMinutes } from '../time-entries/domain'
 import type { HistoryRow } from './useTimeEntryHistory'
@@ -36,7 +35,7 @@ export function TimeEntryHistory() {
 
   return (
     <div className="space-y-5">
-      <HistoryFilters value={history.draftFilters} onChange={history.setDraftFilters} onApply={history.applyFilters} />
+      <HistoryFilters value={history.draftFilters} onChange={history.setDraftFilters} onApply={history.applyFilters} isCorporate={history.isCorporate} />
       {history.feedback && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">{history.feedback}</p>}
       {history.error && <div role="alert" className="ui-alert-danger rounded-xl p-4 text-sm"><p>{history.error}</p><button type="button" onClick={() => void history.reload()} className="mt-2 font-bold underline">Tentar novamente</button></div>}
       {history.isLoading && <p aria-live="polite" className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted">Carregando histórico…</p>}
@@ -48,7 +47,7 @@ export function TimeEntryHistory() {
           {history.rows.map((row) => {
             const { entry, approval } = row
             const approvalPresentation = approval ? approvalStatusPresentation[approval.status] : nonApplicableApprovalPresentation
-            const activity = demoActivities.find((item) => item.id === entry.activityId)?.name ?? 'Atividade não disponível'
+            const activity = entry.activityId || 'Atividade não informada'
             const actions = getHistoryEntryActions({
               entryStatus: entry.status,
               approvalStatus: approval?.status ?? null,

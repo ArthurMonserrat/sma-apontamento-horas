@@ -36,6 +36,7 @@ export type TimeEntryFilters = {
   primaryCode?: string
   secondaryCode?: string
   activityId?: string
+  funcaoContrato?: string
   status?: TimeEntry['status']
 }
 
@@ -255,6 +256,7 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
       .filter((entry) => !filters.primaryCode || (entry.primaryCode ?? '').toLocaleLowerCase().includes(filters.primaryCode.toLocaleLowerCase()))
       .filter((entry) => !filters.secondaryCode || (entry.secondaryCode ?? '').toLocaleLowerCase().includes(filters.secondaryCode.toLocaleLowerCase()))
       .filter((entry) => !filters.activityId || entry.activityId === filters.activityId)
+      .filter((entry) => !filters.funcaoContrato || (entry.funcaoContrato ?? '').toLocaleLowerCase().includes(filters.funcaoContrato.toLocaleLowerCase()))
       .filter((entry) => !filters.status || (filters.status === 'ACTIVE' ? entry.status !== 'CANCELLED' : entry.status === filters.status))
       .sort((left, right) => right.entryDate.localeCompare(left.entryDate) || right.createdAt.localeCompare(left.createdAt))
     const items = entries.slice(offset, offset + pageSize)
@@ -351,8 +353,6 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
     const normalized = normalizeCreateData({
       entryDate: overrides.entryDate ?? entry.entryDate,
       contractorNumber: overrides.contractorNumber ?? entry.contractorNumber,
-      primaryCode: overrides.primaryCode ?? entry.primaryCode,
-      secondaryCode: overrides.secondaryCode ?? entry.secondaryCode,
       funcaoContrato: overrides.funcaoContrato ?? entry.funcaoContrato,
       startTime: overrides.startTime ?? entry.startTime,
       endTime: overrides.endTime ?? entry.endTime,
