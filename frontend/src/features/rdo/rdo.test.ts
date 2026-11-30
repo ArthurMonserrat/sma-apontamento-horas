@@ -40,6 +40,14 @@ describe('RDO independente da gravação', () => {
     expect(output.byteLength).toBeGreaterThan(200)
     expect(new TextDecoder().decode(output.slice(0, 2))).toBe('PK')
   })
+  it('acomoda 1500 caracteres no RDO em PDF e Word', async () => {
+    const details = 'A'.repeat(1500)
+    const data = buildRdoData({ ...values, details }, context)
+    expect(data.details).toHaveLength(1500)
+    expect(generateRdo(data, logo).getNumberOfPages()).toBe(2)
+    const output = await Packer.toBuffer(generateRdoWord(data))
+    expect(output.byteLength).toBeGreaterThan(200)
+  })
   it('preserva assinatura digital opcional e renderiza no PDF', () => {
     const data = buildRdoData(values, { ...context, assinaturaBase64: signatureBase64 })
     expect(data.assinaturaBase64).toBe(signatureBase64)

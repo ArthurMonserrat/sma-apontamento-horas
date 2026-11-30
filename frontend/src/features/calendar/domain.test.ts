@@ -121,6 +121,19 @@ describe('saldos diários e eventos', () => {
     })
     expect(summary.workedMinutes).toBe(0)
   })
+
+  it('aplica a jornada padrão corporativa e não cria pendência no fim de semana', () => {
+    const weekday = calculateDaySummary({
+      date: '2026-07-20', today: '2026-07-20', collaboratorId,
+      entries: [], events: [], workloadVersions: [], defaultWorkdayMinutes: 528,
+    })
+    const saturday = calculateDaySummary({
+      date: '2026-07-18', today: '2026-07-20', collaboratorId,
+      entries: [], events: [], workloadVersions: [], defaultWorkdayMinutes: 528,
+    })
+    expect(weekday).toMatchObject({ baseExpectedMinutes: 528, expectedMinutes: 528, visualState: 'NO_ENTRY' })
+    expect(saturday).toMatchObject({ baseExpectedMinutes: 0, expectedMinutes: 0, visualState: 'NO_SCHEDULE', missingMinutes: 0 })
+  })
 })
 
 describe('saldos por período e calendário', () => {

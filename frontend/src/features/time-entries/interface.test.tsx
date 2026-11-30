@@ -76,6 +76,8 @@ describe('markup acessível de apontamentos e histórico', () => {
     )
     expect(markup).toContain('Importar arquivo RDO para preenchimento automático')
     expect(markup).toContain('Detalhamento das atividades')
+    expect(markup).toMatch(/id="details"[^>]*maxLength="1500"/)
+    expect(markup).toContain('0/1500')
     expect(markup).toContain('Hora de início')
     expect(markup).toContain('Hora de fim')
     expect(markup).toContain('Esses horários definem a quantidade de horas apontada em cada dia.')

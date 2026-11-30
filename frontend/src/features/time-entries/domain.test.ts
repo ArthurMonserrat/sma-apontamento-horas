@@ -109,6 +109,10 @@ describe('validações e formatação', () => {
     expect(validateTimeEntry({ ...validData, details: '   ', activityId: 'activity-other' }, demoActivities)).toEqual({})
   })
 
+  it('recusa detalhamento acima de 1500 caracteres', () => {
+    expect(validateTimeEntry({ ...validData, details: 'A'.repeat(1501) }, demoActivities).details).toContain('1500')
+  })
+
   it('aceita o contrato manual sem cliente, LD, disciplina ou tipo de documento', () => {
     const manualData = {
       entryDate: monday,

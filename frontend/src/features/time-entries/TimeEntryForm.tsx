@@ -7,6 +7,7 @@ import { CreateRdoButton } from '../rdo/CreateRdoButton'
 import { parseRdo, type ParsedRdoDay } from '../rdo/rdoParser'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
+import { MAX_DETAILS_LENGTH } from '../../config/business'
 
 export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const [searchParams] = useSearchParams()
@@ -136,8 +137,8 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
 
       <div>
         <label htmlFor="details" className="text-sm font-bold ui-text">Detalhamento das atividades</label>
-        <textarea id="details" name="details" rows={5} value={controller.values.details} onChange={(event) => controller.setField('details', event.target.value)} className={fieldClassName} placeholder="Descreva objetivamente o trabalho realizado" aria-invalid={Boolean(controller.errors.details)} aria-describedby={controller.errors.details ? 'details-error' : 'details-help'} />
-        <p id="details-help" className="mt-1.5 text-xs ui-text-subtle">Opcional. Não inclua senhas, dados pessoais ou informações sensíveis.</p>
+        <textarea id="details" name="details" rows={5} maxLength={MAX_DETAILS_LENGTH} value={controller.values.details} onChange={(event) => controller.setField('details', event.target.value)} className={fieldClassName} placeholder="Descreva objetivamente o trabalho realizado" aria-invalid={Boolean(controller.errors.details)} aria-describedby={controller.errors.details ? 'details-error' : 'details-help'} />
+        <p id="details-help" className="mt-1.5 flex justify-between gap-3 text-xs ui-text-subtle"><span>Opcional. Não inclua senhas, dados pessoais ou informações sensíveis.</span><span aria-live="polite">{controller.values.details.length}/{MAX_DETAILS_LENGTH}</span></p>
         <FieldError id="details-error" message={controller.errors.details} />
       </div>
 
