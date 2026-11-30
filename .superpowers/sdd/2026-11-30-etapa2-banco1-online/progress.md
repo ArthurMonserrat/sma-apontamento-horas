@@ -9,8 +9,8 @@
 - [x] Item 4 — remoção de códigos primário/secundário. Commit `4846239`.
 - [x] Item 5 — validações de data. Commit `44b8d06`.
 - [x] Item 6 — detalhamento e RDO. Commit `2152f04`.
-- [x] Item 7 — rodapé da sidebar. Em validação neste momento.
-- [ ] Item 8 — validação final, push e Preview.
+- [x] Item 7 — rodapé da sidebar. Commit `714d53d`.
+- [x] Item 8 — validação final: frontend 483/483, API 88/88, typechecks raiz/frontend e build Vite/PWA passaram; push e Preview pendentes.
 
 ## Decisões registradas
 
