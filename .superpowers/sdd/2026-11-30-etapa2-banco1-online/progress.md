@@ -7,7 +7,7 @@
 - [x] Item 2 — histórico Supabase. Commit pendente neste momento.
 - [x] Item 3 — Visão geral/calendário. Commit pendente neste momento.
 - [x] Item 4 — remoção de códigos primário/secundário. Commit pendente neste momento.
-- [ ] Item 5 — validações de data.
+- [x] Item 5 — validações de data. Commit pendente neste momento.
 - [ ] Item 6 — detalhamento e RDO.
 - [ ] Item 7 — rodapé da sidebar.
 - [ ] Item 8 — validação final, push e Preview.

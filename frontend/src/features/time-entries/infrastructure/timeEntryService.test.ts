@@ -8,8 +8,10 @@ import {
   LEGACY_V3_TIME_ENTRY_STORAGE_KEY,
   LocalStorageTimeEntryService,
   TIME_ENTRY_STORAGE_KEY,
+  corporateMutationPolicy,
   type StorageLike,
 } from './timeEntryService'
+import { addDays, getCorporateToday } from '../../../shared/lib/date'
 
 class MemoryStorage implements StorageLike {
   protected values = new Map<string, string>()
@@ -86,6 +88,15 @@ describe('dados opcionais de LD e contratada', () => {
   it('rejeita contratada longa', async () => {
     const service = buildService(new MemoryStorage())
     await expect(service.create(collaboratorId, { ...validData, contractorNumber: 'a'.repeat(161) })).rejects.toThrow()
+  })
+})
+
+describe('política de datas corporativa', () => {
+  it('não consulta competência local e bloqueia somente datas futuras', async () => {
+    const today = getCorporateToday()
+    expect(await corporateMutationPolicy.canMutate('corporate-user', today)).toBe(true)
+    expect(await corporateMutationPolicy.canMutate('corporate-user', addDays(today, 1))).toBe(false)
+    expect(await corporateMutationPolicy.canMutateRange!('corporate-user', [today])).toBe(true)
   })
 })
 

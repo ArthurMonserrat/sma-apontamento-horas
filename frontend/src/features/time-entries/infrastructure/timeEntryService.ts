@@ -15,6 +15,7 @@ import { entryDateAvailabilityService } from '../../approvals'
 import { normalizeCreateData } from './timeEntryValidation'
 import { SupabaseTimeEntryService } from './supabaseTimeEntryService'
 import { getCorporateDataClient, isCorporateDataActive } from '../../corporate/corporateData'
+import { getCorporateToday } from '../../../shared/lib/date'
 import {
   LEGACY_V1_TIME_ENTRY_STORAGE_KEY,
   LEGACY_V2_TIME_ENTRY_STORAGE_KEY,
@@ -421,6 +422,30 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
   }
 }
 
+export const corporateMutationPolicy: EntryMutationPolicy = {
+  canMutate: async (_collaboratorId, date) => date <= getCorporateToday(),
+  canMutateRange: async (_collaboratorId, dates) => dates.length > 0 && dates.every((date) => date <= getCorporateToday()),
+}
+
+const corporateDateGuard: EntryDateGuard = {
+  getBlock: async () => ({ blocked: false }),
+}
+
+const runtimeMutationPolicy: EntryMutationPolicy = {
+  canMutate: (collaboratorId, date) => isCorporateDataActive()
+    ? corporateMutationPolicy.canMutate(collaboratorId, date)
+    : dayApprovalService.canMutate(collaboratorId, date),
+  canMutateRange: (collaboratorId, dates) => isCorporateDataActive()
+    ? corporateMutationPolicy.canMutateRange!(collaboratorId, dates)
+    : dayApprovalService.canMutateRange(collaboratorId, dates),
+}
+
+const runtimeDateGuard: EntryDateGuard = {
+  getBlock: (collaboratorId, date) => isCorporateDataActive()
+    ? corporateDateGuard.getBlock(collaboratorId, date)
+    : entryDateAvailabilityService.getBlock(collaboratorId, date),
+}
+
 export const localTimeEntryService = new LocalStorageTimeEntryService({
   storage: createBrowserStorage(),
   resolveAssignment: (collaboratorId) => profileService.resolveAssignment(collaboratorId),
@@ -431,8 +456,8 @@ export const localTimeEntryService = new LocalStorageTimeEntryService({
 
 const corporateTimeEntryService = new SupabaseTimeEntryService({
   getClient: getCorporateDataClient,
-  mutationPolicy: dayApprovalService,
-  dateGuard: entryDateAvailabilityService,
+  mutationPolicy: runtimeMutationPolicy,
+  dateGuard: runtimeDateGuard,
   audit: auditService,
 })
 
