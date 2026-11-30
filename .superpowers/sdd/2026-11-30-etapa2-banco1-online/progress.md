@@ -8,8 +8,8 @@
 - [x] Item 3 — Visão geral/calendário. Commit `3ed0db8`.
 - [x] Item 4 — remoção de códigos primário/secundário. Commit `4846239`.
 - [x] Item 5 — validações de data. Commit `44b8d06`.
-- [x] Item 6 — detalhamento e RDO. Em validação neste momento.
-- [ ] Item 7 — rodapé da sidebar.
+- [x] Item 6 — detalhamento e RDO. Commit `2152f04`.
+- [x] Item 7 — rodapé da sidebar. Em validação neste momento.
 - [ ] Item 8 — validação final, push e Preview.
 
 ## Decisões registradas

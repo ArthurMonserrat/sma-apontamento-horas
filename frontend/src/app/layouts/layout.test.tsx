@@ -123,6 +123,8 @@ describe('layout responsivo do colaborador', () => {
     expect(markup).toContain('Colaborador')
     expect(markup).toContain('Projetista')
     expect(markup).toContain('Engenharia de Automação')
+    expect(markup).toContain('Dados salvos com segurança no servidor da SM&amp;A.')
+    expect(markup).not.toContain('Dados armazenados somente neste navegador.')
     for (const label of ['Visão geral', 'Novo apontamento', 'Histórico', 'Meu perfil']) {
       expect(markup).toContain(label)
     }

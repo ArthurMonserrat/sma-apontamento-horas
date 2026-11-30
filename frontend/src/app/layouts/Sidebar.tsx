@@ -103,7 +103,7 @@ function SidebarContent({ onNavigate }: SidebarContentProps) {
         <button type="button" onClick={handleSignOut} className="mt-3 w-full rounded-xl border border-[var(--color-sidebar-border)] px-4 py-3 text-left text-sm font-bold text-[var(--color-sidebar-text)] hover:bg-[var(--color-navigation-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-sidebar-text)]">
           Sair do sistema
         </button>
-        <p className="mt-3 px-1 text-xs text-[var(--color-sidebar-text-muted)]">Dados armazenados somente neste navegador.</p>
+        <p className="mt-3 px-1 text-xs text-[var(--color-sidebar-text-muted)]">Dados salvos com segurança no servidor da SM&amp;A.</p>
       </div>
     </>
   )
