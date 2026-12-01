@@ -7,6 +7,9 @@ type WorkloadHistoryProps = {
 }
 
 export function WorkloadHistory({ versions }: WorkloadHistoryProps) {
+  const labels: Array<[keyof WorkloadVersion['weekdayMinutes'], string]> = [
+    ['monday', 'Seg'], ['tuesday', 'Ter'], ['wednesday', 'Qua'], ['thursday', 'Qui'], ['friday', 'Sex'],
+  ]
   return (
     <section className="rounded-2xl border ui-border p-5" aria-label="Histórico de cargas">
       <h2 className="text-lg font-extrabold ui-heading">Histórico de cargas</h2>
@@ -14,7 +17,7 @@ export function WorkloadHistory({ versions }: WorkloadHistoryProps) {
         <ul className="mt-4 space-y-3">
           {[...versions].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom)).map((version) => (
             <li key={version.id} className="rounded-xl ui-surface-subtle p-4">
-              <strong className="ui-heading">{formatMinutes(version.dailyMinutes)} por dia</strong>
+              <strong className="ui-heading">{labels.map(([day, label]) => `${label} ${formatMinutes(version.weekdayMinutes[day])}`).join(' · ')}</strong>
               <p className="mt-1 text-sm ui-text-muted">Vigente desde {formatDatePtBr(version.effectiveFrom)}</p>
             </li>
           ))}

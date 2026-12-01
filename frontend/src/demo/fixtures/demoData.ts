@@ -65,6 +65,7 @@ export const demoWorkloadVersions: WorkloadVersion[] = [{
   id: 'workload-demo-001',
   collaboratorId: demoCollaborator.id,
   dailyMinutes: weekdayMinutes,
+  weekdayMinutes: { monday: weekdayMinutes, tuesday: weekdayMinutes, wednesday: weekdayMinutes, thursday: weekdayMinutes, friday: weekdayMinutes },
   effectiveFrom: '2026-07-01',
   status: 'APPROVED',
   createdAt: '2020-01-01T12:00:00.000Z',

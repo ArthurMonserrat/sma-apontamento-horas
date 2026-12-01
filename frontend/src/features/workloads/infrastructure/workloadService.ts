@@ -1,8 +1,10 @@
 import type { WorkloadVersion } from '../types'
+import type { WorkloadWeekdayMinutes } from '../types'
 import { getWorkloadForDate } from '../domain'
 import { demoWorkloadVersions } from '../../../demo/fixtures/demoData'
 import { isIsoDate } from '../../../shared/lib/date'
 import { createBrowserStorage, type StorageLike } from '../../../shared/infrastructure/storage/browserStorage'
+import { corporateDataError, getCorporateDataClient, isCorporateDataActive } from '../../corporate/corporateData'
 
 const WORKLOAD_STORAGE_KEY = 'sma:workloads:v1'
 
@@ -18,8 +20,21 @@ type WorkloadDependencies = {
   initialVersions?: WorkloadVersion[]
 }
 
+export type WorkloadVersionInput = {
+  effectiveFrom: string
+  weekdayMinutes: WorkloadWeekdayMinutes
+}
+
 function validMinutes(minutes: number) {
-  return Number.isInteger(minutes) && minutes > 0 && minutes <= 24 * 60
+  return Number.isInteger(minutes) && minutes >= 0 && minutes <= 24 * 60
+}
+
+function validWeekdayMinutes(minutes: WorkloadWeekdayMinutes) {
+  return Object.values(minutes).every(validMinutes) && Object.values(minutes).some((value) => value > 0)
+}
+
+function uniformWeekdayMinutes(dailyMinutes: number): WorkloadWeekdayMinutes {
+  return { monday: dailyMinutes, tuesday: dailyMinutes, wednesday: dailyMinutes, thursday: dailyMinutes, friday: dailyMinutes }
 }
 
 export class LocalWorkloadService {
@@ -63,20 +78,155 @@ export class LocalWorkloadService {
   }
 
   async createInitial(collaboratorId: string, dailyMinutes: number, effectiveFrom: string) {
-    if (!validMinutes(dailyMinutes)) throw new Error('Informe uma carga diária válida.')
+    if (!validMinutes(dailyMinutes) || dailyMinutes === 0) throw new Error('Informe uma carga diária válida.')
     if (!isIsoDate(effectiveFrom)) throw new Error('Informe uma data de início válida.')
     const storage = this.read()
     if (storage.versions.some((version) => version.collaboratorId === collaboratorId)) throw new Error('O colaborador já possui carga horária cadastrada.')
     const timestamp = this.now()
     const version: WorkloadVersion = {
-      id: this.createId(), collaboratorId, dailyMinutes, effectiveFrom, status: 'APPROVED', createdAt: timestamp, approvedAt: timestamp,
+      id: this.createId(), collaboratorId, dailyMinutes, weekdayMinutes: uniformWeekdayMinutes(dailyMinutes), effectiveFrom, status: 'APPROVED', createdAt: timestamp, approvedAt: timestamp,
     }
+    storage.versions.push(version)
+    this.write(storage)
+    return version
+  }
+
+  async saveVersion(collaboratorId: string, input: WorkloadVersionInput) {
+    if (!isIsoDate(input.effectiveFrom) || !validWeekdayMinutes(input.weekdayMinutes)) throw new Error('Informe uma carga horária válida e uma data de vigência válida.')
+    const storage = this.read()
+    const sameDate = storage.versions.find((version) => version.collaboratorId === collaboratorId && version.effectiveFrom === input.effectiveFrom)
+    if (sameDate) {
+      sameDate.weekdayMinutes = input.weekdayMinutes
+      sameDate.dailyMinutes = Math.round(Object.values(input.weekdayMinutes).reduce((sum, value) => sum + value, 0) / 5)
+      this.write(storage)
+      return sameDate
+    }
+    const previous = storage.versions
+      .filter((version) => version.collaboratorId === collaboratorId && version.effectiveFrom < input.effectiveFrom)
+      .sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom)).at(-1)
+    const validTo = new Date(`${input.effectiveFrom}T12:00:00.000Z`)
+    validTo.setUTCDate(validTo.getUTCDate() - 1)
+    if (previous) {
+      previous.effectiveFrom < input.effectiveFrom && Object.assign(previous, { validTo: validTo.toISOString().slice(0, 10) })
+    }
+    const timestamp = this.now()
+    const dailyMinutes = Math.round(Object.values(input.weekdayMinutes).reduce((sum, value) => sum + value, 0) / 5)
+    const version: WorkloadVersion = { id: this.createId(), collaboratorId, dailyMinutes, weekdayMinutes: input.weekdayMinutes, effectiveFrom: input.effectiveFrom, status: 'APPROVED', createdAt: timestamp, approvedAt: timestamp }
     storage.versions.push(version)
     this.write(storage)
     return version
   }
 }
 
-export const workloadService = new LocalWorkloadService({
+type WorkloadRow = {
+  id: string
+  profile_id: string
+  daily_minutes_target: number
+  monday_minutes_target?: number | null
+  tuesday_minutes_target?: number | null
+  wednesday_minutes_target?: number | null
+  thursday_minutes_target?: number | null
+  friday_minutes_target?: number | null
+  valid_from: string
+  valid_to?: string | null
+  created_at: string
+}
+
+function rowToVersion(row: WorkloadRow): WorkloadVersion {
+  const legacy = Number(row.daily_minutes_target ?? 0)
+  return {
+    id: row.id,
+    collaboratorId: row.profile_id,
+    dailyMinutes: legacy,
+    weekdayMinutes: {
+      monday: Number(row.monday_minutes_target ?? legacy),
+      tuesday: Number(row.tuesday_minutes_target ?? legacy),
+      wednesday: Number(row.wednesday_minutes_target ?? legacy),
+      thursday: Number(row.thursday_minutes_target ?? legacy),
+      friday: Number(row.friday_minutes_target ?? legacy),
+    },
+    effectiveFrom: row.valid_from,
+    validTo: row.valid_to ?? null,
+    status: 'APPROVED',
+    createdAt: row.created_at,
+    approvedAt: row.created_at,
+  }
+}
+
+export class SupabaseWorkloadService {
+  constructor(private readonly getClient: () => ReturnType<typeof getCorporateDataClient> = getCorporateDataClient) {}
+
+  private client() {
+    const client = this.getClient()
+    if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente.')
+    return client
+  }
+
+  async listVersions(collaboratorId: string) {
+    const { data, error } = await this.client().from('workloads').select('*').eq('profile_id', collaboratorId).order('valid_from', { ascending: true })
+    if (error) throw corporateDataError(error, 'Não foi possível carregar a carga horária.')
+    return ((data ?? []) as WorkloadRow[]).map(rowToVersion)
+  }
+
+  async getCurrent(collaboratorId: string, date: string) {
+    return getWorkloadForDate(await this.listVersions(collaboratorId), date) ?? null
+  }
+
+  async saveVersion(collaboratorId: string, input: WorkloadVersionInput) {
+    if (!isIsoDate(input.effectiveFrom) || !validWeekdayMinutes(input.weekdayMinutes)) throw new Error('Informe uma carga horária válida e uma data de vigência válida.')
+    const client = this.client()
+    const versions = await this.listVersions(collaboratorId)
+    const sameDate = versions.find((version) => version.effectiveFrom === input.effectiveFrom)
+    const dailyMinutes = Math.round(Object.values(input.weekdayMinutes).reduce((sum, value) => sum + value, 0) / 5)
+    if (sameDate) {
+      const { data, error } = await client.from('workloads').update({
+        daily_minutes_target: dailyMinutes,
+        monday_minutes_target: input.weekdayMinutes.monday,
+        tuesday_minutes_target: input.weekdayMinutes.tuesday,
+        wednesday_minutes_target: input.weekdayMinutes.wednesday,
+        thursday_minutes_target: input.weekdayMinutes.thursday,
+        friday_minutes_target: input.weekdayMinutes.friday,
+        saturday_minutes_target: 0,
+        sunday_minutes_target: 0,
+      }).eq('id', sameDate.id).select('*').single()
+      if (error) throw corporateDataError(error, 'Não foi possível atualizar a carga horária.')
+      return rowToVersion(data as WorkloadRow)
+    }
+    const previous = versions.filter((version) => version.effectiveFrom < input.effectiveFrom).at(-1)
+    if (previous) {
+      const validTo = new Date(`${input.effectiveFrom}T12:00:00.000Z`)
+      validTo.setUTCDate(validTo.getUTCDate() - 1)
+      const { error } = await client.from('workloads').update({ valid_to: validTo.toISOString().slice(0, 10) }).eq('id', previous.id)
+      if (error) throw corporateDataError(error, 'Não foi possível encerrar a vigência anterior.')
+    }
+    const { data, error } = await client.from('workloads').insert({
+      profile_id: collaboratorId,
+      daily_minutes_target: dailyMinutes,
+      monday_minutes_target: input.weekdayMinutes.monday,
+      tuesday_minutes_target: input.weekdayMinutes.tuesday,
+      wednesday_minutes_target: input.weekdayMinutes.wednesday,
+      thursday_minutes_target: input.weekdayMinutes.thursday,
+      friday_minutes_target: input.weekdayMinutes.friday,
+      saturday_minutes_target: 0,
+      sunday_minutes_target: 0,
+      valid_from: input.effectiveFrom,
+      valid_to: null,
+    }).select('*').single()
+    if (error) throw corporateDataError(error, 'Não foi possível salvar a carga horária.')
+    return rowToVersion(data as WorkloadRow)
+  }
+}
+
+export type WorkloadService = LocalWorkloadService | SupabaseWorkloadService
+
+const localWorkloadService = new LocalWorkloadService({
   storage: createBrowserStorage(), initialVersions: demoWorkloadVersions,
 })
+const supabaseWorkloadService = new SupabaseWorkloadService()
+
+export const workloadService = {
+  listVersions: (collaboratorId: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersions(collaboratorId),
+  getCurrent: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getCurrent(collaboratorId, date),
+  createInitial: (collaboratorId: string, dailyMinutes: number, effectiveFrom: string) => localWorkloadService.createInitial(collaboratorId, dailyMinutes, effectiveFrom),
+  saveVersion: (collaboratorId: string, input: WorkloadVersionInput) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).saveVersion(collaboratorId, input),
+}

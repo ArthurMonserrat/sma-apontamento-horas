@@ -10,9 +10,17 @@
 - [x] Item 5 — validações de data. Commit `44b8d06`.
 - [x] Item 6 — detalhamento e RDO. Commit `2152f04`.
 - [x] Item 7 — rodapé da sidebar. Commit `714d53d`.
-- [x] Item 8 — validação final: frontend 483/483, API 88/88, typechecks raiz/frontend e build Vite/PWA passaram; push e Preview pendentes.
+- [x] Item 8 — validação final da etapa anterior: frontend 483/483, API 88/88, typechecks raiz/frontend e build Vite/PWA passaram; push e Preview pendentes.
+
+## Ajuste de carga individual — 2026-12-01
+
+- [x] Decisão de negócio atualizada: não existe jornada global; cada colaborador terá versões de carga por dia útil, com sábado/domingo zero.
+- [x] Migration idempotente criada para colunas semanais, RLS de gestão e RPC agregada; não aplicada em produção.
+- [x] Frontend ajustado para carga real, ausência de carga, feriados/fins de semana e supervisor.
+- [x] Validação: frontend 491/491, API 88/88, typechecks e build Vite/PWA passaram.
+- [x] Medição sintética: varredura diária de 46.384 dias em 272,443 ms; caminho agregado em 0,257 ms no mock, uma RPC.
 
 ## Decisões registradas
 
-- Jornada padrão assumida para esta etapa: 8h48 (528 minutos) de segunda a sexta e 0 aos sábados/domingos.
-- Não será feita migration nem qualquer operação contra o banco nesta etapa.
+- Não há jornada padrão global. A vigência da primeira carga do colaborador inicia o saldo.
+- A migration `20261130130000_banco1_individual_workloads_and_balance.sql` foi criada no repositório e não foi aplicada contra o banco.
