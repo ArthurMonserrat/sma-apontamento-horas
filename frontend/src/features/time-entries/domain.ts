@@ -53,7 +53,7 @@ export function timeRangeToMinutes(startTime?: string, endTime?: string) {
 }
 
 export function isCountableTimeEntryStatus(status: TimeEntryStatus) {
-  return status === 'PENDING' || status === 'APPROVED' || status === 'REJECTED' || status === 'ACTIVE'
+  return status === 'PENDING' || status === 'APPROVED' || status === 'ACTIVE'
 }
 
 function isValidIsoDate(value: string) {

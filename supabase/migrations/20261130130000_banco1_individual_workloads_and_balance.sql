@@ -204,7 +204,7 @@ begin
     from public.banco1_time_entries as e
     where e.collaborator_id = p_profile_id
       and e.entry_date between p_start_date and p_end_date
-      and e.status <> 'CANCELLED'
+        and e.status not in ('CANCELLED', 'REJECTED')
     group by e.entry_date
   ),
   totals as (
@@ -234,3 +234,5 @@ comment on table public.workloads is 'Banco 1: versões de carga por colaborador
 comment on function public.banco1_get_balance_summary(uuid, date, date, date[]) is 'Agrega saldo de um colaborador a partir das versões de carga vigentes, sem cálculo diário no navegador.';
 
 commit;
+
+notify pgrst, 'reload schema';

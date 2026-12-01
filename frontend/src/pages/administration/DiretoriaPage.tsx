@@ -144,7 +144,7 @@ export function DiretoriaPage() {
   }, [])
 
   const projectHours = useMemo(() => {
-    const activeEntries = entries.filter((entry) => entry.status !== 'CANCELLED')
+    const activeEntries = entries.filter((entry) => entry.status !== 'CANCELLED' && entry.status !== 'REJECTED')
     if (activeEntries.length === 0) return isCorporateDataActive() ? [] : fallbackProjectHours
     const grouped = activeEntries.reduce<Record<string, number>>((totals, entry) => {
       totals[entry.projectCode] = (totals[entry.projectCode] ?? 0) + entry.durationMinutes / 60
@@ -156,9 +156,9 @@ export function DiretoriaPage() {
       .slice(0, 6)
   }, [entries])
 
-  const monthEntries = entries.filter((entry) => entry.entryDate.startsWith(currentMonth) && entry.status !== 'CANCELLED')
+  const monthEntries = entries.filter((entry) => entry.entryDate.startsWith(currentMonth) && entry.status !== 'CANCELLED' && entry.status !== 'REJECTED')
   const totalMonthHours = monthEntries.reduce((total, entry) => total + entry.durationMinutes / 60, 0)
-  const activeProjects = new Set(entries.filter((entry) => entry.status !== 'CANCELLED').map((entry) => entry.projectCode)).size
+  const activeProjects = new Set(entries.filter((entry) => entry.status !== 'CANCELLED' && entry.status !== 'REJECTED').map((entry) => entry.projectCode)).size
 
   function exitDemo() {
     signOut()

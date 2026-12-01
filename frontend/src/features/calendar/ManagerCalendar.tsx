@@ -52,15 +52,16 @@ function createSummary(
     collaboratorIds.includes(entry.collaboratorId)
     && entry.entryDate === date
   ))
+  const countedEntries = selectedEntries.filter((entry) => entry.status !== 'REJECTED')
   const selectedEntriesByCollaborator = new Map<string, number>()
-  selectedEntries.forEach((entry) => selectedEntriesByCollaborator.set(entry.collaboratorId, (selectedEntriesByCollaborator.get(entry.collaboratorId) ?? 0) + entry.durationMinutes))
+  countedEntries.forEach((entry) => selectedEntriesByCollaborator.set(entry.collaboratorId, (selectedEntriesByCollaborator.get(entry.collaboratorId) ?? 0) + entry.durationMinutes))
   const workloadDefined = collaboratorIds.some((collaboratorId) => Boolean(getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)))
   const expectedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => total + getBaseExpectedMinutes(date, workloadsByCollaborator[collaboratorId] ?? []), 0)
   const countedWorkedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => {
     const workload = getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)
     return workload ? total + (selectedEntriesByCollaborator.get(collaboratorId) ?? 0) : total
   }, 0)
-  const workedMinutes = date > today ? 0 : selectedEntries.reduce((total, entry) => total + entry.durationMinutes, 0)
+  const workedMinutes = date > today ? 0 : countedEntries.reduce((total, entry) => total + entry.durationMinutes, 0)
   return {
     date,
     baseExpectedMinutes: expectedMinutes,

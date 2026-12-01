@@ -6,7 +6,7 @@ import { ThemeToggle } from '../../app/layouts/ThemeToggle'
 import { useSession } from '../../features/session/useSession'
 import { organogramaDEP } from '../../demo/fixtures/mockDEP'
 import { ReportsHierarchy } from '../../features/reports/ReportsHierarchy'
-import { formatMinutes, formatSignedMinutes } from '../../features/time-entries/domain'
+import { formatMinutes, formatSignedMinutes, isCountableTimeEntryStatus } from '../../features/time-entries/domain'
 import type { ReportEntry, ReportStatus, ReportSupervisor } from '../../features/reports/types'
 import { eachIsoDate, getCorporateToday, getMonthKey, getMonthRange } from '../../shared/lib/date'
 import { listVisibleTimeEntries } from '../../features/time-entries/infrastructure/visibleTimeEntries'
@@ -136,13 +136,14 @@ export function RelatoriosPage() {
         const current = collaboratorMap.get(entry.collaboratorId) ?? { name: entry.collaboratorName ?? (entry.collaboratorId === 'demo-collaborator-001' ? 'Colaborador' : entry.collaboratorId), jobTitle: entry.collaboratorJobTitle, entries: [] }
         collaboratorMap.set(entry.collaboratorId, { ...current, entries: [...current.entries, entry] })
       })
-       const collaborators = Array.from(collaboratorMap.entries()).map(([id, collaborator]) => { const workedMinutes = sumMinutes(collaborator.entries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes); const expected = expectedMinutes(id, startDate, endDate, workloadsByCollaborator); return { id, name: collaborator.name, jobTitle: collaborator.jobTitle, workedMinutes, extraMinutes: sumMinutes(collaborator.entries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(collaborator.entries, (entry) => entry.nightMinutes), bankMinutes: expected === null ? null : workedMinutes - expected, entries: collaborator.entries } })
+       const collaborators = Array.from(collaboratorMap.entries()).map(([id, collaborator]) => { const countedEntries = collaborator.entries.filter((entry) => isCountableTimeEntryStatus(entry.status)); const workedMinutes = sumMinutes(countedEntries, (entry) => entry.durationMinutes); const expected = expectedMinutes(id, startDate, endDate, workloadsByCollaborator); return { id, name: collaborator.name, jobTitle: collaborator.jobTitle, workedMinutes, extraMinutes: sumMinutes(countedEntries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(countedEntries, (entry) => entry.nightMinutes), bankMinutes: expected === null ? null : workedMinutes - expected, entries: collaborator.entries } })
        const bankMinutes = collaborators.some((collaborator) => collaborator.bankMinutes === null) ? null : collaborators.reduce((total, collaborator) => total + (collaborator.bankMinutes ?? 0), 0)
-       const workedMinutes = sumMinutes(supervisorEntries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes)
-       return { id: slug(name), name, workedMinutes, extraMinutes: sumMinutes(supervisorEntries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(supervisorEntries, (entry) => entry.nightMinutes), bankMinutes, collaborators }
+       const countedEntries = supervisorEntries.filter((entry) => isCountableTimeEntryStatus(entry.status))
+       const workedMinutes = sumMinutes(countedEntries, (entry) => entry.durationMinutes)
+       return { id: slug(name), name, workedMinutes, extraMinutes: sumMinutes(countedEntries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(countedEntries, (entry) => entry.nightMinutes), bankMinutes, collaborators }
      }).sort((a, b) => a.name.localeCompare(b.name))
    }, [endDate, filteredEntries, organograma, startDate, teamGroups, workloadsByCollaborator])
-  const activeEntries = filteredEntries.filter((entry) => entry.status !== 'CANCELLED')
+  const activeEntries = filteredEntries.filter((entry) => isCountableTimeEntryStatus(entry.status))
   const totalMinutes = sumMinutes(activeEntries, (entry) => entry.durationMinutes)
   const extraMinutes = sumMinutes(activeEntries, (entry) => entry.extraMinutes)
   const nightMinutes = sumMinutes(activeEntries, (entry) => entry.nightMinutes)

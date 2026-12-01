@@ -6,6 +6,7 @@ import {
   expandTimeEntryDates,
   formatMinutes,
   formatSignedMinutes,
+  isCountableTimeEntryStatus,
   isValidDuration,
   timeRangeToMinutes,
   validateTimeEntry,
@@ -50,6 +51,12 @@ describe('validações e formatação', () => {
   it('rejeita duração igual a zero', () => expect(isValidDuration(0)).toBe(false))
   it('rejeita duração negativa', () => expect(isValidDuration(-1)).toBe(false))
   it('rejeita duração superior a 24 horas', () => expect(isValidDuration(1441)).toBe(false))
+  it.each(['CANCELLED', 'REJECTED'] as const)('não conta apontamento %s no saldo e nas horas', (status) => {
+    expect(isCountableTimeEntryStatus(status)).toBe(false)
+  })
+  it.each(['ACTIVE', 'PENDING', 'APPROVED'] as const)('conta apontamento %s no saldo e nas horas', (status) => {
+    expect(isCountableTimeEntryStatus(status)).toBe(true)
+  })
   it('aceita partes válidas de horas e minutos', () => expect(areValidDurationParts(1, 30)).toBe(true))
   it('rejeita 60 no campo de minutos', () => expect(areValidDurationParts(1, 60)).toBe(false))
   it('rejeita parte fracionária no campo de horas', () => expect(areValidDurationParts(1.5, 0)).toBe(false))
