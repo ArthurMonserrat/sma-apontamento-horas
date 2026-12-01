@@ -24,4 +24,8 @@ describe('validação de persistência dos horários', () => {
   it('preserva o intervalo válido após limpar os campos', () => {
     expect(normalizeCreateData({ ...validData, startTime: ' 08:00 ', endTime: ' 17:00 ' })).toMatchObject({ startTime: '08:00', endTime: '17:00' })
   })
+
+  it('recusa detalhamento acima de 1500 caracteres antes de persistir', () => {
+    expect(() => normalizeCreateData({ ...validData, details: 'A'.repeat(1501) })).toThrow('1500 caracteres')
+  })
 })

@@ -11,6 +11,7 @@ type HistoryEntryActionContext = {
 
 export function getHistoryEntryActions(context: HistoryEntryActionContext) {
   const mutable = isCountableTimeEntryStatus(context.entryStatus)
+    && context.entryStatus !== 'APPROVED'
     && context.canMutate
     && context.approvalStatus !== 'APPROVED'
     && !context.hasIntegralEventConflict

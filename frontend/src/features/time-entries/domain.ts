@@ -1,4 +1,5 @@
 import type { Activity } from '../../shared/types/domain'
+import { MAX_DETAILS_LENGTH } from '../../config/business'
 import { compareIsoDates, eachIsoDate, isIsoDate, isWeekend } from '../../shared/lib/date'
 import type { CreateTimeEntryData, TimeEntryStatus, TimeEntryValidationErrors } from './types'
 
@@ -52,7 +53,7 @@ export function timeRangeToMinutes(startTime?: string, endTime?: string) {
 }
 
 export function isCountableTimeEntryStatus(status: TimeEntryStatus) {
-  return status === 'PENDING' || status === 'APPROVED' || status === 'REJECTED' || status === 'ACTIVE'
+  return status === 'PENDING' || status === 'APPROVED' || status === 'ACTIVE'
 }
 
 function isValidIsoDate(value: string) {
@@ -86,8 +87,7 @@ export function validateTimeEntry(
   } else if (timeRangeToMinutes(data.startTime, data.endTime) === null) {
     errors.startTime = 'Informe um intervalo de horas válido, com o fim posterior ao início.'
   }
+  if (data.details.length > MAX_DETAILS_LENGTH) errors.details = `Use no máximo ${MAX_DETAILS_LENGTH} caracteres.`
   if (contractorNumber.length > 160) errors.contractorNumber = 'Use no máximo 160 caracteres.'
-  if ((data.primaryCode?.trim().length ?? 0) > 160) errors.primaryCode = 'Use no máximo 160 caracteres.'
-  if ((data.secondaryCode?.trim().length ?? 0) > 160) errors.secondaryCode = 'Use no máximo 160 caracteres.'
   return errors
 }

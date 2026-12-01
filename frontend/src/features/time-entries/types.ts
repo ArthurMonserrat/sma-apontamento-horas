@@ -40,8 +40,6 @@ export interface TimeEntry {
   clientName: string
   projectCode: string
   contractorNumber?: string
-  primaryCode?: string
-  secondaryCode?: string
   funcaoContrato?: string
   startTime?: string
   endTime?: string
@@ -69,8 +67,6 @@ export interface TimeEntry {
 export type CreateTimeEntryData = {
   entryDate: string
   contractorNumber?: string
-  primaryCode?: string
-  secondaryCode?: string
   funcaoContrato?: string
   startTime?: string
   endTime?: string

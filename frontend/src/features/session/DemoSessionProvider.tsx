@@ -7,7 +7,6 @@ import { SessionContext, type AuthState } from './sessionContext'
 import type { CorporateProfile, DemoRole, DemoSession } from './types'
 import type { CollaboratorProfile } from '../profile/types'
 import { getCorporateProfile, mapCorporateRole } from '../auth/authService'
-import { resolveDisplayName } from '../profile/corporateIdentity'
 import { getModuleRole } from './moduleAccess'
 import { getCurrentSession, signOut as signOutSupabase, subscribe as subscribeSupabase } from '../auth/infrastructure/supabaseSessionService'
 import { setCorporateDataSession } from '../corporate/corporateData'
@@ -185,20 +184,9 @@ export function DemoSessionProvider({ children }: { children: ReactNode }) {
         setProfile(null)
         return
       }
-      // Login Microsoft: o perfil profissional é criado a partir da conta corporativa.
+      // Login Microsoft: a identidade corporativa permanece no contrato Supabase.
       if (!session.isDemo && session.corporateProfile) {
-        try {
-          const corporateProfile = await profileService.ensureCorporateProfile({
-            id: session.corporateProfile.id,
-            name: resolveDisplayName(session.corporateProfile),
-            email: session.corporateProfile.email,
-            jobTitle: 'Colaborador',
-          })
-          if (!cancelled) setProfile(corporateProfile)
-        } catch (error) {
-          console.error('[session] Não foi possível preparar o perfil profissional corporativo.', error)
-          if (!cancelled) setProfile(null)
-        }
+        setProfile(null)
         return
       }
       if (!session.isDemo) {

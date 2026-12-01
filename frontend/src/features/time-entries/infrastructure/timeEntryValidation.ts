@@ -1,4 +1,4 @@
-import { MAX_ENTRY_MINUTES, MAX_PROJECT_CODE_LENGTH } from '../../../config/business'
+import { MAX_DETAILS_LENGTH, MAX_ENTRY_MINUTES, MAX_PROJECT_CODE_LENGTH } from '../../../config/business'
 import { isIsoDate } from '../../../shared/lib/date'
 import { timeRangeToMinutes } from '../domain'
 import type { CreateTimeEntryData } from '../types'
@@ -7,13 +7,12 @@ import type { CreateTimeEntryData } from '../types'
 export function normalizeCreateData(data: CreateTimeEntryData): CreateTimeEntryData {
   const contractorNumber = data.contractorNumber?.trim() ?? data.projectCode?.trim() ?? ''
   const details = data.details.trim()
+  if (details.length > MAX_DETAILS_LENGTH) throw new Error(`O detalhamento deve ter no máximo ${MAX_DETAILS_LENGTH} caracteres.`)
   if (!isIsoDate(data.entryDate)) throw new Error('Informe uma data válida.')
   if (data.endDate && !isIsoDate(data.endDate)) throw new Error('Informe uma data final válida.')
   if (data.endDate && data.endDate < data.entryDate) throw new Error('A data final deve ser igual ou posterior à data inicial.')
   if (!contractorNumber || contractorNumber.length > MAX_PROJECT_CODE_LENGTH) throw new Error('Informe um número de projeto ou obra válido.')
   if (!data.activityId) throw new Error('Informe a atividade.')
-  if ((data.primaryCode?.trim().length ?? 0) > 160) throw new Error('Código primário inválido.')
-  if ((data.secondaryCode?.trim().length ?? 0) > 160) throw new Error('Código secundário inválido.')
   if ((data.funcaoContrato?.trim().length ?? 0) > 160) throw new Error('Função contratual inválida.')
   const startTime = data.startTime?.trim() || undefined
   const endTime = data.endTime?.trim() || undefined
@@ -32,8 +31,6 @@ export function normalizeCreateData(data: CreateTimeEntryData): CreateTimeEntryD
     ldDocument: undefined,
     projectId: undefined,
     projectActivityId: undefined,
-    primaryCode: data.primaryCode?.trim() || undefined,
-    secondaryCode: data.secondaryCode?.trim() || undefined,
     funcaoContrato: data.funcaoContrato?.trim() || undefined,
     startTime,
     endTime,

@@ -24,11 +24,8 @@ describe('bloqueio de apontamento por evento do calendário', () => {
     })
   })
 
-  it('bloqueia feriado integral sem exigir apontamento', () => {
-    expect(resolveEntryDateBlock('2026-07-20', [event('HOLIDAY')])).toEqual({
-      blocked: true,
-      message: 'Esta data é um feriado integral e não exige apontamento.',
-    })
+  it('permite apontamento em feriado integral', () => {
+    expect(resolveEntryDateBlock('2026-07-20', [event('HOLIDAY')])).toEqual({ blocked: false })
   })
 
   it('permite afastamento parcial e jornada comum', () => {

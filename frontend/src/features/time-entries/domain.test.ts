@@ -6,6 +6,7 @@ import {
   expandTimeEntryDates,
   formatMinutes,
   formatSignedMinutes,
+  isCountableTimeEntryStatus,
   isValidDuration,
   timeRangeToMinutes,
   validateTimeEntry,
@@ -50,6 +51,12 @@ describe('validações e formatação', () => {
   it('rejeita duração igual a zero', () => expect(isValidDuration(0)).toBe(false))
   it('rejeita duração negativa', () => expect(isValidDuration(-1)).toBe(false))
   it('rejeita duração superior a 24 horas', () => expect(isValidDuration(1441)).toBe(false))
+  it.each(['CANCELLED', 'REJECTED'] as const)('não conta apontamento %s no saldo e nas horas', (status) => {
+    expect(isCountableTimeEntryStatus(status)).toBe(false)
+  })
+  it.each(['ACTIVE', 'PENDING', 'APPROVED'] as const)('conta apontamento %s no saldo e nas horas', (status) => {
+    expect(isCountableTimeEntryStatus(status)).toBe(true)
+  })
   it('aceita partes válidas de horas e minutos', () => expect(areValidDurationParts(1, 30)).toBe(true))
   it('rejeita 60 no campo de minutos', () => expect(areValidDurationParts(1, 60)).toBe(false))
   it('rejeita parte fracionária no campo de horas', () => expect(areValidDurationParts(1.5, 0)).toBe(false))
@@ -58,8 +65,6 @@ describe('validações e formatação', () => {
   const validData = {
     entryDate: monday,
     contractorNumber: '20V159E',
-    primaryCode: 'PRIM-01',
-    secondaryCode: 'SEC-02',
     activityId: 'activity-project-design',
     startTime: '08:00',
     endTime: '17:00',
@@ -111,12 +116,14 @@ describe('validações e formatação', () => {
     expect(validateTimeEntry({ ...validData, details: '   ', activityId: 'activity-other' }, demoActivities)).toEqual({})
   })
 
+  it('recusa detalhamento acima de 1500 caracteres', () => {
+    expect(validateTimeEntry({ ...validData, details: 'A'.repeat(1501) }, demoActivities).details).toContain('1500')
+  })
+
   it('aceita o contrato manual sem cliente, LD, disciplina ou tipo de documento', () => {
     const manualData = {
       entryDate: monday,
       contractorNumber: '20V159E',
-      primaryCode: 'PRIM-01',
-      secondaryCode: 'SEC-02',
       activityId: 'activity-project-design',
       startTime: '08:00',
       endTime: '17:00',
@@ -125,10 +132,6 @@ describe('validações e formatação', () => {
     } as unknown as CreateTimeEntryData
 
     expect(validateTimeEntry(manualData, demoActivities)).toEqual({})
-  })
-
-  it('aceita códigos manuais vazios', () => {
-    expect(validateTimeEntry({ ...validData, primaryCode: '', secondaryCode: '' }, demoActivities)).toEqual({})
   })
 
   it('formata minutos positivos em HH:MM', () => expect(formatMinutes(125)).toBe('02:05'))

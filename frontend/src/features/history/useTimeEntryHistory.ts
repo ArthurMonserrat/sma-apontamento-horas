@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { dayApprovalService } from '../approvals'
 import { timeEntryService } from '../time-entries'
@@ -20,7 +20,10 @@ import { profileService } from '../profile/infrastructure/profileService'
 import { workloadService } from '../workloads/infrastructure/workloadService'
 import { calculateDaySummary, calculatePeriodSummary } from '../calendar/domain'
 import type { CalendarEvent, DailySummary, PeriodSummary } from '../calendar/types'
-import { localDataAccessError } from '../session/sessionActor'
+import { isCorporateSession } from '../session/sessionActor'
+import { getFirstWorkloadDate } from '../workloads/domain'
+
+const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
 export type HistoryFiltersValue = {
   mode: HistoryPeriodMode
@@ -29,9 +32,8 @@ export type HistoryFiltersValue = {
   startDate: string
   endDate: string
   contractorNumber: string
-  primaryCode: string
-  secondaryCode: string
   activityId: string
+  funcaoContrato: string
   status: EntrySituationFilter
 }
 
@@ -65,9 +67,8 @@ function createInitialFilters(date = today): HistoryFiltersValue {
     startDate: `${getMonthKey(safeDate)}-01`,
     endDate: safeDate,
     contractorNumber: '',
-    primaryCode: '',
-    secondaryCode: '',
     activityId: '',
+    funcaoContrato: '',
     status: 'ACTIVE',
   }
 }
@@ -81,6 +82,8 @@ function holidaysToEvents(collaboratorId: string, holidays: Awaited<ReturnType<t
 
 export function useTimeEntryHistory() {
   const { profile, session } = useSession()
+  const corporate = isCorporateSession(session)
+  const collaboratorId = corporate ? session?.id ?? null : profile?.id ?? null
   const [searchParams] = useSearchParams()
   const initialFilters = createInitialFilters(searchParams.get('date') ?? today)
   const [draftFilters, setDraftFilters] = useState(initialFilters)
@@ -95,68 +98,53 @@ export function useTimeEntryHistory() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const hasLoadedData = useRef(false)
 
   const load = useCallback(async () => {
-    const corporateDataError = localDataAccessError(session)
-    if (corporateDataError) {
-      const emptyState = createEmptyCorporateHistoryState()
-      setRows(emptyState.rows)
-      setNextCursor(emptyState.nextCursor)
-      setTotal(emptyState.total)
-      setPeriodSummary(emptyState.periodSummary)
-      setPeriodEvents(emptyState.periodEvents)
-      setIsLoading(emptyState.isLoading)
-      setError(emptyState.error)
+    if (!collaboratorId) {
+      setRows([])
+      setPeriodSummary(null)
+      setPeriodEvents([])
+      setError('Sessão do colaborador não encontrada.')
+      setIsLoading(false)
       return
     }
-    if (!profile) return
     setIsLoading(true)
     setError(null)
     try {
-      const [professionalProfile, workloadVersions] = await Promise.all([
-        profileService.getById(profile.id),
-        workloadService.listVersions(profile.id),
-      ])
-      if (!professionalProfile) throw new Error('Perfil profissional não encontrado.')
-      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate: workloadVersions[0]?.effectiveFrom ?? today, today })
+      const [professionalProfile, workloadVersions] = corporate
+        ? [null, await workloadService.listVersions(collaboratorId)] as const
+        : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
+      if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
+      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate: getFirstWorkloadDate(workloadVersions) ?? today, today })
       const [page, periodEntries, calendarEvents, holidays] = await Promise.all([
         timeEntryService.list({
-        collaboratorId: profile.id,
+        collaboratorId,
         ...period,
         pageSize: 10,
         cursor,
         filters: {
           contractorNumber: filters.contractorNumber.trim() || undefined,
-          primaryCode: filters.primaryCode.trim() || undefined,
-          secondaryCode: filters.secondaryCode.trim() || undefined,
           activityId: filters.activityId || undefined,
+          funcaoContrato: filters.funcaoContrato.trim() || undefined,
           status: toServiceStatusFilter(filters.status),
         },
         }),
-        timeEntryService.listByRange(profile.id, period.startDate, period.endDate),
-        calendarEventService.listByRange(profile.id, period.startDate, period.endDate),
-        holidayProvider.list(professionalProfile.location, period.startDate, period.endDate),
+        timeEntryService.listByRange(collaboratorId, period.startDate, period.endDate),
+        corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, period.startDate, period.endDate),
+        corporate ? holidayProvider.list(corporateHolidayLocation, period.startDate, period.endDate) : holidayProvider.list(professionalProfile!.location, period.startDate, period.endDate),
       ])
-      const allEvents = [...calendarEvents, ...holidaysToEvents(profile.id, holidays)]
-      const summary = calculatePeriodSummary({
-        ...period, today, collaboratorId: profile.id, entries: periodEntries, events: allEvents,
-        workloadVersions,
-      })
+      const allEvents = [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
+      const summary = calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions })
       const enriched = await Promise.all(page.items.map(async (entry) => {
         const entriesOfDay = periodEntries.filter((item) => item.entryDate === entry.entryDate)
         const eventsOfDay = allEvents.filter((event) => event.startDate <= entry.entryDate && event.endDate >= entry.entryDate)
-        const daySummary = calculateDaySummary({ date: entry.entryDate, today, collaboratorId: profile.id, entries: entriesOfDay, events: eventsOfDay, workloadVersions })
-        const approval = await dayApprovalService.getForDate(
-          profile.id,
-          entry.entryDate,
-          entriesOfDay.some((item) => item.status === 'ACTIVE'),
-          entry.assignmentSnapshot,
-          isDayApprovalApplicable(daySummary),
-        )
+        const daySummary = calculateDaySummary({ date: entry.entryDate, today, collaboratorId, entries: entriesOfDay, events: eventsOfDay, workloadVersions })
+        const approval = corporate ? null : await dayApprovalService.getForDate(collaboratorId, entry.entryDate, entriesOfDay.some((item) => item.status === 'ACTIVE'), entry.assignmentSnapshot, isDayApprovalApplicable(daySummary))
         return {
           entry, approval, events: eventsOfDay,
           summary: daySummary,
-          canMutate: await dayApprovalService.canMutate(profile.id, entry.entryDate),
+          canMutate: corporate ? entry.status !== 'APPROVED' : await dayApprovalService.canMutate(collaboratorId, entry.entryDate),
         }
       }))
       setRows(enriched)
@@ -164,15 +152,18 @@ export function useTimeEntryHistory() {
       setTotal(page.total)
       setPeriodSummary(summary)
       setPeriodEvents(allEvents)
+      hasLoadedData.current = true
     } catch (loadError) {
-      setRows([])
-      setPeriodSummary(null)
-      setPeriodEvents([])
+      if (!hasLoadedData.current) {
+        setRows([])
+        setPeriodSummary(null)
+        setPeriodEvents([])
+      }
       setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar o histórico.')
     } finally {
       setIsLoading(false)
     }
-  }, [cursor, filters, profile, session])
+  }, [collaboratorId, corporate, cursor, filters, profile, session])
 
   useEffect(() => { void load() }, [load])
 
@@ -197,21 +188,21 @@ export function useTimeEntryHistory() {
   }
 
   const cancel = async (row: HistoryRow, reason: string) => {
-    if (!profile) return
-    await timeEntryService.cancel(profile.id, row.entry.id, row.entry.version, reason)
+    if (!collaboratorId) return
+    await timeEntryService.cancel(collaboratorId, row.entry.id, row.entry.version, reason)
     setFeedback('Apontamento cancelado. O registro foi preservado no histórico.')
     await load()
   }
 
   const completeCorrection = async (row: HistoryRow) => {
-    if (!profile || !row.approval) return
-    await dayApprovalService.completeCorrection(profile.id, row.entry.entryDate, row.approval.version)
+    if (!collaboratorId || !row.approval || corporate) return
+    await dayApprovalService.completeCorrection(collaboratorId, row.entry.entryDate, row.approval.version)
     setFeedback('Correção concluída. O dia voltou a ficar disponível para aprovação.')
     await load()
   }
 
   return {
-    draftFilters, setDraftFilters, applyFilters, rows, total, isLoading, error, feedback,
+    draftFilters, setDraftFilters, applyFilters, rows, total, isLoading, error, feedback, isCorporate: corporate,
     periodSummary, periodEvents,
     nextCursor, hasPreviousPage: cursorHistory.length > 0, nextPage, previousPage, cancel, completeCorrection, reload: load,
   }

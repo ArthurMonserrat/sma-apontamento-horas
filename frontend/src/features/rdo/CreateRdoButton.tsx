@@ -1,22 +1,33 @@
 import { useState } from 'react'
 import { useSession } from '../session/useSession'
+import { useCorporateIdentity } from '../profile/useCorporateIdentity'
+import { useCorporatePerson } from '../corporate/useCorporatePerson'
+import { isCorporateSession } from '../session/sessionActor'
 import { demoActivities } from '../../demo/fixtures/demoData'
 import type { TimeEntryFormValues } from '../time-entries/useTimeEntryForm'
 import logoUrl from '../../assets/brand/sma-logo.jpg'
 
 export function CreateRdoButton({ values }: { values: TimeEntryFormValues }) {
-  const { profile } = useSession()
+  const { profile, session } = useSession()
+  const corporate = isCorporateSession(session)
+  const corporateIdentity = useCorporateIdentity()
+  const { person } = useCorporatePerson()
+  const identity = profile
+    ? { name: profile.name, jobTitle: profile.jobTitle, assinaturaBase64: profile.assinaturaBase64 }
+    : corporateIdentity
+      ? { name: corporateIdentity.fullName, jobTitle: person?.jobTitle ?? '', assinaturaBase64: undefined }
+      : null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const create = async (format: 'pdf' | 'word') => {
-    if (!profile || busy) return
+    if (!identity || busy) return
     setBusy(true); setError(''); setFeedback('')
     try {
       const { buildRdoData, generateRdo, generateRdoWord, rdoFileName, rdoWordFileName, downloadRdo } = await import('./rdo')
-      const data = buildRdoData(values, { name: profile.name, jobTitle: profile.jobTitle,
-        activityName: demoActivities.find((activity) => activity.id === values.activityId)?.name,
-        assinaturaBase64: profile.assinaturaBase64 })
+      const data = buildRdoData(values, { name: identity.name, jobTitle: identity.jobTitle,
+        activityName: corporate ? values.activityId : demoActivities.find((activity) => activity.id === values.activityId)?.name,
+        assinaturaBase64: identity.assinaturaBase64 })
       if (format === 'word') {
         const { Packer } = await import('docx')
         const blob = await Packer.toBlob(generateRdoWord(data))
@@ -38,8 +49,8 @@ export function CreateRdoButton({ values }: { values: TimeEntryFormValues }) {
   }
   return <section className="border-t ui-border pt-5">
     <div className="flex flex-wrap gap-3">
-      <button type="button" disabled={busy || !profile} onClick={() => void create('pdf')} className="rounded-xl border ui-border px-5 py-3 text-sm font-bold ui-text disabled:opacity-60">{busy ? 'Gerando RDO…' : 'Gerar RDO (PDF)'}</button>
-      <button type="button" disabled={busy || !profile} onClick={() => void create('word')} className="rounded-xl border ui-border px-5 py-3 text-sm font-bold ui-text disabled:opacity-60">{busy ? 'Gerando RDO…' : 'Gerar RDO (Word)'}</button>
+      <button type="button" disabled={busy || !identity} onClick={() => void create('pdf')} className="rounded-xl border ui-border px-5 py-3 text-sm font-bold ui-text disabled:opacity-60">{busy ? 'Gerando RDO…' : 'Gerar RDO (PDF)'}</button>
+      <button type="button" disabled={busy || !identity} onClick={() => void create('word')} className="rounded-xl border ui-border px-5 py-3 text-sm font-bold ui-text disabled:opacity-60">{busy ? 'Gerando RDO…' : 'Gerar RDO (Word)'}</button>
     </div>
     <p className="mt-2 text-xs ui-text-subtle">Opcional. Gera um PDF ou Word com os dados atuais, sem salvar o apontamento.</p>
     {error && <p role="alert" className="mt-2 text-sm ui-text-danger">{error}</p>}

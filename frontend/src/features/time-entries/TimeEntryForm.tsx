@@ -6,11 +6,14 @@ import { useTimeEntryForm } from './useTimeEntryForm'
 import { CreateRdoButton } from '../rdo/CreateRdoButton'
 import { parseRdo, type ParsedRdoDay } from '../rdo/rdoParser'
 import { useSession } from '../session/useSession'
+import { isCorporateSession } from '../session/sessionActor'
+import { MAX_DETAILS_LENGTH } from '../../config/business'
 
 export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const [searchParams] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
-  const { profile } = useSession()
+  const { profile, session } = useSession()
+  const corporateSession = isCorporateSession(session)
   const [rdoDays, setRdoDays] = useState<ParsedRdoDay[]>([])
   const [rdoStatus, setRdoStatus] = useState<'idle' | 'reading' | 'success' | 'error'>('idle')
   const [rdoMessage, setRdoMessage] = useState<string | null>(null)
@@ -42,7 +45,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
     setRdoStatus('reading')
     setRdoMessage('Lendo PDF localmente…')
     try {
-      const parsed = await parseRdo(file, { collaboratorName: profile?.name })
+      const parsed = await parseRdo(file, { collaboratorName: profile?.name ?? session?.name })
       if (parsed.aviso) {
         setRdoDays([])
         setRdoStatus('error')
@@ -101,7 +104,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
         </section>
       )}
 
-      <TimeEntryFields values={controller.values} errors={controller.errors} maxDate={getCorporateToday()} allowBatchMode={controller.mode === 'CREATE'} dateFieldsLocked={rdoDays.length > 0} projectCatalog={controller.projectCatalog} projectCodes={controller.projectCodes} projectLoadError={controller.projectLoadError} onChange={controller.setField} />
+      <TimeEntryFields values={controller.values} errors={controller.errors} maxDate={getCorporateToday()} allowBatchMode={controller.mode === 'CREATE'} dateFieldsLocked={rdoDays.length > 0} projectCatalog={controller.projectCatalog} projectCodes={controller.projectCodes} projectLoadError={controller.projectLoadError} corporateSession={corporateSession} onChange={controller.setField} />
 
       {controller.mode === 'CREATE' && (
         <section className="rounded-2xl border ui-border ui-surface-subtle p-4" aria-labelledby="rdo-import-title">
@@ -134,8 +137,8 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
 
       <div>
         <label htmlFor="details" className="text-sm font-bold ui-text">Detalhamento das atividades</label>
-        <textarea id="details" name="details" rows={5} value={controller.values.details} onChange={(event) => controller.setField('details', event.target.value)} className={fieldClassName} placeholder="Descreva objetivamente o trabalho realizado" aria-invalid={Boolean(controller.errors.details)} aria-describedby={controller.errors.details ? 'details-error' : 'details-help'} />
-        <p id="details-help" className="mt-1.5 text-xs ui-text-subtle">Opcional. Não inclua senhas, dados pessoais ou informações sensíveis.</p>
+        <textarea id="details" name="details" rows={5} maxLength={MAX_DETAILS_LENGTH} value={controller.values.details} onChange={(event) => controller.setField('details', event.target.value)} className={fieldClassName} placeholder="Descreva objetivamente o trabalho realizado" aria-invalid={Boolean(controller.errors.details)} aria-describedby={controller.errors.details ? 'details-error' : 'details-help'} />
+        <p id="details-help" className="mt-1.5 flex justify-between gap-3 text-xs ui-text-subtle"><span>Opcional. Não inclua senhas, dados pessoais ou informações sensíveis.</span><span aria-live="polite">{controller.values.details.length}/{MAX_DETAILS_LENGTH}</span></p>
         <FieldError id="details-error" message={controller.errors.details} />
       </div>
 

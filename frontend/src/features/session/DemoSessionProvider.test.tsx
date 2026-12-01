@@ -120,14 +120,14 @@ afterEach(() => {
 })
 
 describe('DemoSessionProvider', () => {
-  it('cria o perfil profissional do colaborador a partir do login Microsoft (área do colaborador não fica vazia)', async () => {
+  it('não cria perfil local a partir do login Microsoft', async () => {
     demoServiceMock.restore.mockReturnValue(null)
     authMock.getCurrentSession.mockResolvedValue(createSupabaseSession('user-1'))
 
     await act(async () => root.render(<DemoSessionProvider><ProfileProbe /></DemoSessionProvider>))
 
-    expect(profileServiceMock.ensureCorporateProfile).toHaveBeenCalledWith({ id: 'user-1', name: 'Nome user-1', email: 'user-1@example.com', jobTitle: 'Colaborador' })
-    expect(container.querySelector('[data-testid="profile"]')?.textContent).toBe('user-1|Nome user-1|user-1@example.com')
+    expect(profileServiceMock.ensureCorporateProfile).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-testid="profile"]')?.textContent).toBe('sem-perfil')
   })
 
   it('não cria perfil de colaborador para diretoria', async () => {

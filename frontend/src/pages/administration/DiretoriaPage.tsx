@@ -17,6 +17,7 @@ import type { Squad } from '../../features/squads/types'
 import { ManagerCalendar } from '../../features/calendar/ManagerCalendar'
 import { formatMinutes } from '../../features/time-entries/domain'
 import { useTour } from '../../app/providers/tourContext'
+import { workloadService, type WorkloadVersionsByCollaborator } from '../../features/workloads/infrastructure/workloadService'
 
 type DiretoriaEntry = {
   id: string
@@ -94,6 +95,7 @@ export function DiretoriaPage() {
   const [managerEntries, setManagerEntries] = useState<SupervisorPendingEntry[]>([])
   const [managerSquads, setManagerSquads] = useState<Array<Pick<Squad, 'id' | 'name'>>>([])
   const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; squadId: string | null }>>([])
+  const [managerWorkloads, setManagerWorkloads] = useState<WorkloadVersionsByCollaborator>({})
   const currentMonth = getMonthKey(new Date().toISOString().slice(0, 10))
   const corporate = isCorporateDataActive()
 
@@ -126,18 +128,23 @@ export function DiretoriaPage() {
         setManagerEntries(loadedEntries)
         setManagerSquads(loadedTeams.squads)
         setManagerCollaborators(loadedTeams.collaborators)
+        return workloadService.listVersionsForCollaborators(loadedTeams.collaborators.map((collaborator) => collaborator.id)).catch(() => ({}))
+      })
+      .then((loadedWorkloads) => {
+        if (active && loadedWorkloads) setManagerWorkloads(loadedWorkloads)
       })
       .catch(() => {
         if (!active) return
         setManagerEntries([])
         setManagerSquads([])
         setManagerCollaborators([])
+        setManagerWorkloads({})
       })
     return () => { active = false }
   }, [])
 
   const projectHours = useMemo(() => {
-    const activeEntries = entries.filter((entry) => entry.status !== 'CANCELLED')
+    const activeEntries = entries.filter((entry) => entry.status !== 'CANCELLED' && entry.status !== 'REJECTED')
     if (activeEntries.length === 0) return isCorporateDataActive() ? [] : fallbackProjectHours
     const grouped = activeEntries.reduce<Record<string, number>>((totals, entry) => {
       totals[entry.projectCode] = (totals[entry.projectCode] ?? 0) + entry.durationMinutes / 60
@@ -149,9 +156,9 @@ export function DiretoriaPage() {
       .slice(0, 6)
   }, [entries])
 
-  const monthEntries = entries.filter((entry) => entry.entryDate.startsWith(currentMonth) && entry.status !== 'CANCELLED')
+  const monthEntries = entries.filter((entry) => entry.entryDate.startsWith(currentMonth) && entry.status !== 'CANCELLED' && entry.status !== 'REJECTED')
   const totalMonthHours = monthEntries.reduce((total, entry) => total + entry.durationMinutes / 60, 0)
-  const activeProjects = new Set(entries.filter((entry) => entry.status !== 'CANCELLED').map((entry) => entry.projectCode)).size
+  const activeProjects = new Set(entries.filter((entry) => entry.status !== 'CANCELLED' && entry.status !== 'REJECTED').map((entry) => entry.projectCode)).size
 
   function exitDemo() {
     signOut()
@@ -224,6 +231,7 @@ export function DiretoriaPage() {
               entries={managerEntries}
               collaborators={managerCollaborators}
               squads={managerSquads}
+              workloadsByCollaborator={managerWorkloads}
               role="DIRECTOR_ADMIN"
             />
           </div>

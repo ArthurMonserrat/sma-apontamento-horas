@@ -10,6 +10,7 @@ const workloadVersions: WorkloadVersion[] = [{
   id: 'workload-1',
   collaboratorId,
   dailyMinutes: 480,
+  weekdayMinutes: { monday: 480, tuesday: 480, wednesday: 480, thursday: 480, friday: 480 },
   effectiveFrom: '2026-01-01',
   status: 'APPROVED',
   createdAt: '2025-12-01T12:00:00.000Z',
@@ -83,14 +84,12 @@ describe('saldos diários e eventos', () => {
       entries: [historicalConflict], events: [event(type, '2026-07-20')], workloadVersions,
     })
 
-    expect(summary).toMatchObject({
-      expectedMinutes: 0,
-      workedMinutes: 0,
-      regularMinutes: 0,
-      extraMinutes: 0,
-      missingMinutes: 0,
-      balanceMinutes: 0,
-      hasIntegralEventConflict: true,
+    expect(summary).toMatchObject(type === 'HOLIDAY' ? {
+      expectedMinutes: 0, workedMinutes: 480, regularMinutes: 0, extraMinutes: 480,
+      missingMinutes: 0, balanceMinutes: 480, hasIntegralEventConflict: false,
+    } : {
+      expectedMinutes: 0, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0,
+      missingMinutes: 0, balanceMinutes: 0, hasIntegralEventConflict: true,
     })
     expect(historicalConflict).toMatchObject({ status: 'ACTIVE', durationMinutes: 480 })
   })
@@ -120,6 +119,19 @@ describe('saldos diários e eventos', () => {
       entries: [entry('2026-07-20', 480, { status: 'CANCELLED' })], events: [], workloadVersions,
     })
     expect(summary.workedMinutes).toBe(0)
+  })
+
+  it('não cria jornada corporativa quando não existe carga e não cria pendência no fim de semana', () => {
+    const weekday = calculateDaySummary({
+      date: '2026-07-20', today: '2026-07-20', collaboratorId,
+      entries: [], events: [], workloadVersions: [],
+    })
+    const saturday = calculateDaySummary({
+      date: '2026-07-18', today: '2026-07-20', collaboratorId,
+      entries: [], events: [], workloadVersions: [],
+    })
+    expect(weekday).toMatchObject({ baseExpectedMinutes: 0, expectedMinutes: 0, visualState: 'NO_WORKLOAD', workloadDefined: false })
+    expect(saturday).toMatchObject({ baseExpectedMinutes: 0, expectedMinutes: 0, visualState: 'NO_WORKLOAD', missingMinutes: 0 })
   })
 })
 

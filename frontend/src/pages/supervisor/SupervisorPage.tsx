@@ -23,8 +23,9 @@ import { isCorporateDataActive } from '../../features/corporate/corporateData'
 import { useTour } from '../../app/providers/tourContext'
 import { NavigationIcon, type NavigationIconName } from '../../shared/ui/NavigationIcon'
 import { HoursReportsPanel } from '../../features/reports/hours/HoursReportsPanel'
+import { WorkloadManagementPanel } from '../../features/workloads/WorkloadManagementPanel'
 
-type ActiveView = 'entries' | 'history' | 'reports' | 'profile'
+type ActiveView = 'entries' | 'history' | 'reports' | 'workloads' | 'profile'
 type EntryStatusFilter = 'ALL' | SupervisorPendingEntry['status']
 type RejectionTarget = { type: 'entry', item: SupervisorPendingEntry }
 
@@ -54,12 +55,14 @@ const supervisorNavigation: Array<{ id: ActiveView, label: string, icon: Navigat
   { id: 'entries', label: 'Gestão da Equipe', icon: 'users' },
   { id: 'history', label: 'Histórico', icon: 'history' },
   { id: 'reports', label: 'Relatórios', icon: 'bar-chart' },
+  { id: 'workloads', label: 'Cargas horárias', icon: 'calendar-off' },
   { id: 'profile', label: 'Meu Perfil', icon: 'user' },
 ]
 
 const activeViewBySearchParam: Record<string, ActiveView> = {
   historico: 'history',
   relatorios: 'reports',
+  cargas: 'workloads',
   perfil: 'profile',
 }
 
@@ -67,6 +70,7 @@ const supervisorPathByView: Record<ActiveView, string> = {
   entries: '/supervisor',
   history: '/supervisor?view=historico',
   reports: '/supervisor?view=relatorios',
+  workloads: '/supervisor?view=cargas',
   profile: '/supervisor?view=perfil',
 }
 
@@ -154,7 +158,7 @@ function SupervisorSidebar({ activeView, profile, onChange, onSignOut }: {
         <button type="button" onClick={onSignOut} className="w-full rounded-xl border border-[var(--color-sidebar-border)] px-4 py-3 text-left text-sm font-bold text-[var(--color-sidebar-text)] hover:bg-[var(--color-navigation-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-sidebar-text)]">
           Sair do sistema
         </button>
-        <p className="mt-3 px-1 text-xs text-[var(--color-sidebar-text-muted)]">Dados sincronizados via localStorage.</p>
+        <p className="mt-3 px-1 text-xs text-[var(--color-sidebar-text-muted)]">{isCorporateDataActive() ? 'Dados salvos com segurança no servidor da SM&A.' : 'Dados sincronizados via localStorage.'}</p>
       </div>
     </aside>
   )
@@ -528,6 +532,7 @@ export function SupervisorPage() {
                 <ManagerCalendar
                   entries={dashboard.entries}
                   collaborators={dashboard.collaborators}
+                  workloadsByCollaborator={dashboard.workloadsByCollaborator}
                   role="SUPERVISOR"
                 />
                 <BalancePeriodFilter
@@ -642,6 +647,7 @@ export function SupervisorPage() {
             {activeView === 'reports' && (isCorporateDataActive() ? <HoursReportsPanel scope="equipe" /> : (
               <div className="rounded-2xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm font-semibold text-[var(--color-text-muted)]">Os relatórios de projetos usam o banco de dados. Entre com a conta Microsoft.</div>
             ))}
+            {activeView === 'workloads' && <WorkloadManagementPanel collaborators={dashboard.collaborators} />}
             {activeView === 'profile' && (corporateIdentity ? (
               <div className="space-y-4">
                 <div className="flex justify-end"><button type="button" onClick={() => { changeActiveView('entries'); startTour() }} className="ui-button-secondary">Ver Tutorial do Sistema</button></div>

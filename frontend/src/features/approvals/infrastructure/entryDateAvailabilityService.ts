@@ -3,6 +3,7 @@ import type { CalendarEvent } from '../../calendar/types'
 import { calendarEventService } from '../../calendar/infrastructure/calendarEventService'
 import { holidayProvider } from '../../calendar/infrastructure/holidayProvider'
 import { profileService } from '../../profile/infrastructure/profileService'
+import { isCorporateDataActive } from '../../corporate/corporateData'
 
 export interface EntryDateAvailabilityService {
   getBlock(collaboratorId: string, date: string): Promise<EntryDateBlock>
@@ -10,6 +11,7 @@ export interface EntryDateAvailabilityService {
 
 export const entryDateAvailabilityService: EntryDateAvailabilityService = {
   async getBlock(collaboratorId, date) {
+    if (isCorporateDataActive()) return { blocked: false }
     const profile = await profileService.getById(collaboratorId)
     if (!profile) throw new Error('Perfil profissional não encontrado.')
     const [events, holidays] = await Promise.all([

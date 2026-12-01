@@ -20,6 +20,7 @@ type TimeEntryFieldsProps = {
   projectCatalog?: ProjectCatalogItem[]
   projectCodes?: string[]
   projectLoadError?: string | null
+  corporateSession?: boolean
   onChange: <Key extends keyof TimeEntryFormValues>(field: Key, value: TimeEntryFormValues[Key]) => void
 }
 
@@ -59,7 +60,7 @@ function ProjectPicker({ values, errors, projectCatalog, projectCodes, projectLo
   </div>
 }
 
-export function TimeEntryFields({ values, errors, maxDate, allowBatchMode = true, dateFieldsLocked = false, projectCatalog, projectCodes, projectLoadError, onChange }: TimeEntryFieldsProps) {
+export function TimeEntryFields({ values, errors, maxDate, allowBatchMode = true, dateFieldsLocked = false, projectCatalog, projectCodes, projectLoadError, corporateSession = false, onChange }: TimeEntryFieldsProps) {
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <div className="md:col-span-2">
@@ -94,10 +95,11 @@ export function TimeEntryFields({ values, errors, maxDate, allowBatchMode = true
 
       <div>
         <label htmlFor="activity" className="text-sm font-bold ui-text">Atividade realizada</label>
-        <select id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : undefined}>
+        {corporateSession ? <input id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} placeholder="Informe o código ou nome da atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} /> : <select id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : undefined}>
           <option value="">Selecione uma atividade</option>
           {demoActivities.filter((activity) => activity.active).map((activity) => <option key={activity.id} value={activity.id}>{activity.name}</option>)}
-        </select>
+        </select>}
+        {corporateSession && <p id="activity-help" className="mt-1.5 text-xs ui-text-subtle">A atividade é informada conforme o cadastro corporativo disponível para o apontamento.</p>}
         <FieldError id="activity-error" message={errors.activityId} />
       </div>
 

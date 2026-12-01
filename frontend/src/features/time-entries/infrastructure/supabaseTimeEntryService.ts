@@ -28,8 +28,6 @@ export type Banco1TimeEntryRow = {
   client_name: string
   project_code: string
   contractor_number: string | null
-  primary_code?: string | null
-  secondary_code?: string | null
   funcao_contrato?: string | null
   start_time?: string | null
   end_time?: string | null
@@ -66,8 +64,6 @@ export function timeEntryFromRow(row: Banco1TimeEntryRow): TimeEntry {
     clientName: row.client_name,
     projectCode: row.project_code,
     contractorNumber: row.contractor_number ?? undefined,
-    primaryCode: row.primary_code ?? undefined,
-    secondaryCode: row.secondary_code ?? undefined,
     funcaoContrato: row.funcao_contrato ?? undefined,
     startTime: row.start_time?.slice(0, 5) ?? undefined,
     endTime: row.end_time?.slice(0, 5) ?? undefined,
@@ -97,8 +93,6 @@ function contentColumns(data: CreateTimeEntryData) {
     client_name: data.clientName ?? null,
     project_code: data.contractorNumber ?? data.projectCode ?? '',
     contractor_number: data.contractorNumber?.trim() ? data.contractorNumber.trim() : null,
-    primary_code: data.primaryCode?.trim() || null,
-    secondary_code: data.secondaryCode?.trim() || null,
     funcao_contrato: data.funcaoContrato?.trim() || null,
     start_time: data.startTime?.trim() || null,
     end_time: data.endTime?.trim() || null,
@@ -151,6 +145,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
   private readonly resolveAssignment: (collaboratorId: string) => Promise<AssignmentSnapshot | null>
   private readonly now: () => string
   private readonly onAuditError: (message: string, error: unknown) => void
+  private readonly rangeCache = new Map<string, { expiresAt: number; promise: Promise<TimeEntry[]> }>()
 
   constructor({ getClient, mutationPolicy, dateGuard, audit, resolveAssignment, now, onAuditError }: Dependencies) {
     this.getClient = getClient
@@ -170,6 +165,10 @@ export class SupabaseTimeEntryService implements TimeEntryService {
 
   private table() {
     return this.client().from(BANCO1_TIME_ENTRIES_TABLE)
+  }
+
+  private invalidateRangeCache(collaboratorId: string) {
+    for (const key of this.rangeCache.keys()) if (key.startsWith(`${collaboratorId}|`)) this.rangeCache.delete(key)
   }
 
   private async ensureMutable(collaboratorId: string, date: string) {
@@ -237,9 +236,8 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       .gte('entry_date', query.startDate)
       .lte('entry_date', query.endDate)
     if (filters.contractorNumber) request = request.ilike('contractor_number', `%${escapeLike(filters.contractorNumber)}%`)
-    if (filters.primaryCode) request = request.ilike('primary_code', `%${escapeLike(filters.primaryCode)}%`)
-    if (filters.secondaryCode) request = request.ilike('secondary_code', `%${escapeLike(filters.secondaryCode)}%`)
     if (filters.activityId) request = request.eq('activity_id', filters.activityId)
+    if (filters.funcaoContrato) request = request.ilike('funcao_contrato', `%${escapeLike(filters.funcaoContrato)}%`)
     if (filters.status) request = filters.status === 'ACTIVE' ? request.neq('status', 'CANCELLED') : request.eq('status', filters.status)
     const { data, error, count } = await request
       .order('entry_date', { ascending: false })
@@ -257,15 +255,23 @@ export class SupabaseTimeEntryService implements TimeEntryService {
   }
 
   async listByRange(collaboratorId: string, startDate: string, endDate: string) {
-    const { data, error } = await this.table()
-      .select('*')
-      .eq('collaborator_id', collaboratorId)
-      .gte('entry_date', startDate)
-      .lte('entry_date', endDate)
-      .order('entry_date', { ascending: true })
-      .order('created_at', { ascending: true })
-    if (error) throw corporateDataError(error, 'Não foi possível carregar os apontamentos.')
-    return ((data ?? []) as Banco1TimeEntryRow[]).map(timeEntryFromRow)
+    const key = `${collaboratorId}|${startDate}|${endDate}`
+    const cached = this.rangeCache.get(key)
+    if (cached && cached.expiresAt > Date.now()) return cached.promise
+    const promise = (async () => {
+      const { data, error } = await this.table()
+        .select('*')
+        .eq('collaborator_id', collaboratorId)
+        .gte('entry_date', startDate)
+        .lte('entry_date', endDate)
+        .order('entry_date', { ascending: true })
+        .order('created_at', { ascending: true })
+      if (error) throw corporateDataError(error, 'Não foi possível carregar os apontamentos.')
+      return ((data ?? []) as Banco1TimeEntryRow[]).map(timeEntryFromRow)
+    })()
+    this.rangeCache.set(key, { expiresAt: Date.now() + 15_000, promise })
+    promise.catch(() => { if (this.rangeCache.get(key)?.promise === promise) this.rangeCache.delete(key) })
+    return promise
   }
 
   async getById(collaboratorId: string, id: string) {
@@ -292,6 +298,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const created = ((inserted ?? []) as Banco1TimeEntryRow[]).map(timeEntryFromRow)
       .sort((left, right) => left.entryDate.localeCompare(right.entryDate))
     if (created.length === 0) throw new Error('O banco de dados não confirmou o apontamento.')
+    this.invalidateRangeCache(collaboratorId)
     await Promise.all(created.map((entry) => this.record('TIME_ENTRY_CREATED', collaboratorId, entry, { newValue: entry })))
     return created[0]
   }
@@ -318,6 +325,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const updated = timeEntryFromRow(row)
+    this.invalidateRangeCache(collaboratorId)
     await this.record('TIME_ENTRY_EDITED', collaboratorId, updated, { previousValue: current, newValue: updated, justification: editReason })
     return updated
   }
@@ -329,8 +337,6 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const normalized = normalizeCreateData({
       entryDate: overrides.entryDate ?? entry.entryDate,
       contractorNumber: overrides.contractorNumber ?? entry.contractorNumber,
-      primaryCode: overrides.primaryCode ?? entry.primaryCode,
-      secondaryCode: overrides.secondaryCode ?? entry.secondaryCode,
       funcaoContrato: overrides.funcaoContrato ?? entry.funcaoContrato,
       startTime: overrides.startTime ?? entry.startTime,
       endTime: overrides.endTime ?? entry.endTime,
@@ -355,6 +361,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
     if (!row) throw new Error('O banco de dados não confirmou o apontamento duplicado.')
     const duplicate = timeEntryFromRow(row)
+    this.invalidateRangeCache(collaboratorId)
     await this.record('TIME_ENTRY_DUPLICATED', collaboratorId, duplicate, { relatedEntityId: entry.id, newValue: duplicate })
     return duplicate
   }
@@ -378,6 +385,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const cancelled = timeEntryFromRow(row)
+    this.invalidateRangeCache(collaboratorId)
     await this.record('TIME_ENTRY_CANCELLED', collaboratorId, cancelled, { previousValue: current, newValue: cancelled, justification: cancelReason })
     return cancelled
   }

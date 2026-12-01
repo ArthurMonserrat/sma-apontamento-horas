@@ -1,6 +1,6 @@
 import { compareIsoDates, eachIsoDate } from '../../shared/lib/date'
 import type { TimeEntry } from '../time-entries/types'
-import { getBaseExpectedMinutes } from '../workloads/domain'
+import { getBaseExpectedMinutes, getWorkloadForDate } from '../workloads/domain'
 import type { WorkloadVersion } from '../workloads/types'
 import { isCountableTimeEntryStatus } from '../time-entries/domain'
 import type { CalendarEvent, CalendarVisualState, DailySummary, PeriodSummary } from './types'
@@ -31,17 +31,19 @@ function calculateAdjustedExpectation(baseExpectedMinutes: number, events: Calen
 }
 
 function hasFullNeutralizer(events: CalendarEvent[]) {
-  return events.some((event) => event.type === 'HOLIDAY' || event.type === 'VACATION' || event.type === 'MEDICAL_LEAVE_FULL')
+  return events.some((event) => event.type === 'VACATION' || event.type === 'MEDICAL_LEAVE_FULL')
 }
 
 function deriveVisualState(
   events: CalendarEvent[],
   expectedMinutes: number,
   workedMinutes: number,
+  workloadDefined: boolean,
 ): CalendarVisualState {
   if (events.some((event) => event.type === 'VACATION')) return 'VACATION'
   if (events.some((event) => event.type === 'HOLIDAY')) return 'HOLIDAY'
   if (events.some((event) => event.type.startsWith('MEDICAL_LEAVE'))) return 'MEDICAL_LEAVE'
+  if (!workloadDefined) return 'NO_WORKLOAD'
   if (expectedMinutes === 0 && workedMinutes === 0) return 'NO_SCHEDULE'
   if (workedMinutes === 0) return 'NO_ENTRY'
   if (workedMinutes < expectedMinutes) return 'INCOMPLETE'
@@ -51,6 +53,7 @@ function deriveVisualState(
 
 export function calculateDaySummary(input: DaySummaryInput): DailySummary {
   const applicableEvents = input.events.filter((event) => eventApplies(event, input.collaboratorId, input.date))
+  const workloadDefined = Boolean(getWorkloadForDate(input.workloadVersions, input.date))
   const baseExpectedMinutes = getBaseExpectedMinutes(input.date, input.workloadVersions)
   const adjustedExpectation = calculateAdjustedExpectation(baseExpectedMinutes, applicableEvents)
   const recordedWorkedMinutes = input.entries.reduce((total, entry) => {
@@ -62,9 +65,9 @@ export function calculateDaySummary(input: DaySummaryInput): DailySummary {
   const expectedMinutes = isFuture ? 0 : adjustedExpectation.expectedMinutes
   const justifiedMinutes = isFuture ? 0 : adjustedExpectation.justifiedMinutes
   const workedMinutes = isFuture || hasIntegralEvent ? 0 : recordedWorkedMinutes
-  const regularMinutes = Math.min(workedMinutes, expectedMinutes)
-  const extraMinutes = Math.max(workedMinutes - expectedMinutes, 0)
-  const missingMinutes = Math.max(expectedMinutes - workedMinutes, 0)
+  const regularMinutes = workloadDefined ? Math.min(workedMinutes, expectedMinutes) : 0
+  const extraMinutes = workloadDefined ? Math.max(workedMinutes - expectedMinutes, 0) : 0
+  const missingMinutes = workloadDefined ? Math.max(expectedMinutes - workedMinutes, 0) : 0
   return {
     date: input.date,
     baseExpectedMinutes,
@@ -74,10 +77,11 @@ export function calculateDaySummary(input: DaySummaryInput): DailySummary {
     regularMinutes,
     extraMinutes,
     missingMinutes,
-    balanceMinutes: workedMinutes - expectedMinutes,
+    balanceMinutes: workloadDefined ? workedMinutes - expectedMinutes : 0,
     isFuture,
     hasIntegralEventConflict: hasIntegralEvent && recordedWorkedMinutes > 0,
-    visualState: deriveVisualState(applicableEvents, expectedMinutes, workedMinutes),
+    visualState: deriveVisualState(applicableEvents, expectedMinutes, workedMinutes, workloadDefined),
+    workloadDefined,
   }
 }
 
@@ -106,6 +110,7 @@ export function calculatePeriodSummary(input: PeriodSummaryInput): PeriodSummary
     realBalanceMinutes: 0,
     hasFutureDates: compareIsoDates(input.endDate, input.today) > 0,
     days,
+    hasWorkload: days.some((day) => day.workloadDefined),
   })
 }
 

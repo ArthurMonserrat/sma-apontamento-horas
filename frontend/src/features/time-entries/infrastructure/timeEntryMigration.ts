@@ -124,8 +124,6 @@ function sharedFields(entry: Record<string, unknown>, collaboratorId: string) {
     entryDate: String(entry.entryDate),
     projectCode: entry.projectCode as string,
     contractorNumber: typeof entry.contractorNumber === 'string' ? entry.contractorNumber.trim() : undefined,
-    primaryCode: typeof entry.primaryCode === 'string' && entry.primaryCode.trim() ? entry.primaryCode.trim() : undefined,
-    secondaryCode: typeof entry.secondaryCode === 'string' && entry.secondaryCode.trim() ? entry.secondaryCode.trim() : undefined,
     funcaoContrato: typeof entry.funcaoContrato === 'string' && entry.funcaoContrato.trim() ? entry.funcaoContrato.trim() : undefined,
     startTime: typeof entry.startTime === 'string' && entry.startTime.trim() ? entry.startTime.trim() : undefined,
     endTime: typeof entry.endTime === 'string' && entry.endTime.trim() ? entry.endTime.trim() : undefined,

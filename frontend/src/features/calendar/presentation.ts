@@ -2,6 +2,7 @@ import type { CalendarVisualState } from './types'
 
 export const calendarStatePresentation: Record<CalendarVisualState, { label: string; marker: string; tone: string }> = {
   NO_SCHEDULE: { label: 'Sem jornada prevista', marker: '○', tone: 'no-schedule' },
+  NO_WORKLOAD: { label: 'Carga não definida', marker: '—', tone: 'no-schedule' },
   NO_ENTRY: { label: 'Sem apontamento', marker: '!', tone: 'no-entry' },
   INCOMPLETE: { label: 'Jornada incompleta', marker: '◷', tone: 'incomplete' },
   COMPLETE: { label: 'Jornada atingida', marker: '✓', tone: 'complete' },

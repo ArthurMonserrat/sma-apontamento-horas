@@ -8,8 +8,10 @@ import {
   LEGACY_V3_TIME_ENTRY_STORAGE_KEY,
   LocalStorageTimeEntryService,
   TIME_ENTRY_STORAGE_KEY,
+  corporateMutationPolicy,
   type StorageLike,
 } from './timeEntryService'
+import { addDays, getCorporateToday } from '../../../shared/lib/date'
 
 class MemoryStorage implements StorageLike {
   protected values = new Map<string, string>()
@@ -61,39 +63,17 @@ const validData: CreateTimeEntryData = {
 }
 
 describe('dados opcionais de LD e contratada', () => {
-  it('preserva os códigos manuais sem depender de cliente ou documento', async () => {
-    const storage = new MemoryStorage()
-    const service = buildService(storage)
-
-    const entry = await service.create(collaboratorId, {
-      entryDate: '2026-07-13',
-      contractorNumber: '20V159E',
-      primaryCode: 'PRIM-01',
-      secondaryCode: 'SEC-02',
-      activityId: 'activity-project-design',
-      startTime: '08:00',
-      endTime: '09:00',
-      durationMinutes: 60,
-      details: '',
-    })
-
-    const reloaded = await buildService(storage).getById(collaboratorId, entry.id)
-    expect(reloaded).toMatchObject({
-      contractorNumber: '20V159E', primaryCode: 'PRIM-01', secondaryCode: 'SEC-02', clientName: '',
-    })
-  })
-
-  it('preserva contratada e códigos manuais na criação, recarga, edição e duplicação', async () => {
+  it('preserva a contratada na criação, recarga, edição e duplicação', async () => {
     const storage = new MemoryStorage()
     let id = 0
     const service = buildService(storage, { createId: () => `ld-${++id}` })
-    const entry = await service.create(collaboratorId, { ...validData, contractorNumber: '  ab-00/1  02.3  ', primaryCode: 'P-1', secondaryCode: 'S-1', details: '' })
+    const entry = await service.create(collaboratorId, { ...validData, contractorNumber: '  ab-00/1  02.3  ', details: '' })
     expect(entry.contractorNumber).toBe('ab-00/1  02.3')
-    expect((await buildService(storage).getById(collaboratorId, entry.id))?.primaryCode).toBe('P-1')
-    const edited = await service.update(collaboratorId, entry.id, 1, { ...entry, primaryCode: 'P-2' }, 'Ajustar código')
+    const reloaded = await buildService(storage).getById(collaboratorId, entry.id)
+    expect(reloaded?.contractorNumber).toBe('ab-00/1  02.3')
+    const edited = await service.update(collaboratorId, entry.id, 1, { ...entry }, 'Ajustar apontamento')
     const copy = await service.duplicate(collaboratorId, entry.id, edited.version, {})
     expect(copy.contractorNumber).toBe('ab-00/1  02.3')
-    expect(copy.primaryCode).toBe('P-2')
     expect(copy.details).toBe('')
     expect((await buildService(storage).listByDate(collaboratorId, validData.entryDate))).toHaveLength(2)
   })
@@ -108,6 +88,15 @@ describe('dados opcionais de LD e contratada', () => {
   it('rejeita contratada longa', async () => {
     const service = buildService(new MemoryStorage())
     await expect(service.create(collaboratorId, { ...validData, contractorNumber: 'a'.repeat(161) })).rejects.toThrow()
+  })
+})
+
+describe('política de datas corporativa', () => {
+  it('não consulta competência local e bloqueia somente datas futuras', async () => {
+    const today = getCorporateToday()
+    expect(await corporateMutationPolicy.canMutate('corporate-user', today)).toBe(true)
+    expect(await corporateMutationPolicy.canMutate('corporate-user', addDays(today, 1))).toBe(false)
+    expect(await corporateMutationPolicy.canMutateRange!('corporate-user', [today])).toBe(true)
   })
 })
 

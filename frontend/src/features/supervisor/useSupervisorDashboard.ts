@@ -4,11 +4,13 @@ import type {
   SupervisorDashboardSummary,
   SupervisorPendingEntry,
 } from './types'
+import { workloadService, type WorkloadVersionsByCollaborator } from '../workloads/infrastructure/workloadService'
 
 type SupervisorDashboardState = {
   collaborators: Array<{ id: string, name: string }>
   entries: SupervisorPendingEntry[]
   summary: SupervisorDashboardSummary
+  workloadsByCollaborator: WorkloadVersionsByCollaborator
 }
 
 const emptySummary: SupervisorDashboardSummary = { pending: 0, approved: 0, rejected: 0 }
@@ -18,6 +20,7 @@ export function useSupervisorDashboard(supervisorId: string | undefined) {
     collaborators: [],
     entries: [],
     summary: emptySummary,
+  workloadsByCollaborator: {},
   })
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setLoading] = useState(true)
@@ -33,10 +36,12 @@ export function useSupervisorDashboard(supervisorId: string | undefined) {
         supervisorService.listEntries(),
         supervisorService.getSummary(),
       ])
+      const workloadsByCollaborator = await workloadService.listVersionsForCollaborators(collaborators.map((collaborator) => collaborator.id)).catch(() => ({}))
       setData({
         collaborators: Array.isArray(collaborators) ? collaborators : [],
         entries: Array.isArray(entries) ? entries : [],
         summary,
+        workloadsByCollaborator,
       })
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Não foi possível carregar os dados da supervisão.')

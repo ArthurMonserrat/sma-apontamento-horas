@@ -11,8 +11,6 @@ const snapshot = { squadId: 'team-1', squadName: 'Automação', supervisorId: 's
 const baseData: CreateTimeEntryData = {
   entryDate: '2026-10-26',
   contractorNumber: 'P-100',
-  primaryCode: 'PRIM-01',
-  secondaryCode: 'SEC-02',
   funcaoContrato: 'Engenheiro de campo',
   startTime: '08:00',
   endTime: '16:00',
@@ -45,7 +43,7 @@ describe('SupabaseTimeEntryService', () => {
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toMatchObject({
       collaborator_id: ME, entry_date: '2026-10-26', project_code: 'P-100', contractor_number: 'P-100',
-      primary_code: 'PRIM-01', secondary_code: 'SEC-02', duration_minutes: 480, status: 'PENDING', assignment_snapshot: snapshot,
+      duration_minutes: 480, status: 'PENDING', assignment_snapshot: snapshot,
       funcao_contrato: 'Engenheiro de campo', start_time: '08:00', end_time: '16:00',
     })
     expect(rows()[0]).not.toHaveProperty('team_id', 'team-1')
@@ -90,6 +88,20 @@ describe('SupabaseTimeEntryService', () => {
     const second = await service.list({ collaboratorId: ME, startDate: '2026-10-01', endDate: '2026-10-31', pageSize: 2, cursor: first.nextCursor!, filters: { contractorNumber: 'p-1' } })
     expect(second.items.map((entry) => entry.entryDate)).toEqual(['2026-10-20'])
     expect(second.nextCursor).toBeNull()
+  })
+
+  it('filtra o histórico pela função contratual', async () => {
+    await service.create(ME, { ...baseData, funcaoContrato: 'Engenheiro de campo' })
+    await service.create(ME, { ...baseData, entryDate: '2026-10-27', funcaoContrato: 'Técnico' })
+    const page = await service.list({
+      collaboratorId: ME,
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      pageSize: 10,
+      filters: { funcaoContrato: 'campo' },
+    })
+    expect(page.total).toBe(1)
+    expect(page.items[0]?.funcaoContrato).toBe('Engenheiro de campo')
   })
 
   it('edita com a versão esperada e recusa versão antiga', async () => {

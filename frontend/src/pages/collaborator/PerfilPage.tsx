@@ -147,7 +147,7 @@ export function PerfilPage() {
               />
             )}
           </section>
-          <section className="space-y-4" aria-labelledby="signature-title">
+          {!corporate ? <section className="space-y-4" aria-labelledby="signature-title">
             <div>
               <h2 id="signature-title" className="text-lg font-extrabold ui-heading">Padrão de Assinatura</h2>
               <p className="mt-1 text-sm ui-text-muted">Desenhe a assinatura que será usada nos seus Relatórios Diários de Obra (RDO).</p>
@@ -177,7 +177,10 @@ export function PerfilPage() {
               <button type="button" onClick={clearSignature} className="ui-button-secondary" disabled={profileState.isSaving}>Limpar</button>
               <button type="button" onClick={() => void saveSignature()} className="ui-button-primary" disabled={profileState.isSaving}>Salvar Assinatura</button>
             </div>
-          </section>
+          </section> : <section className="rounded-2xl border ui-border ui-surface-subtle p-5" aria-labelledby="signature-title">
+            <h2 id="signature-title" className="text-lg font-extrabold ui-heading">Padrão de Assinatura</h2>
+            <p className="mt-2 text-sm ui-text-muted">A identidade e a equipe desta sessão são administradas pela diretoria. O armazenamento de assinatura corporativa ainda não está disponível.</p>
+          </section>}
         </div>
       )}
     </PageContainer>

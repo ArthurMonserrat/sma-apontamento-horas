@@ -24,7 +24,7 @@ export interface ReportCollaborator {
   workedMinutes: number
   extraMinutes: number
   nightMinutes: number
-  bankMinutes: number
+  bankMinutes: number | null
   entries: ReportEntry[]
 }
 
@@ -34,6 +34,6 @@ export interface ReportSupervisor {
   workedMinutes: number
   extraMinutes: number
   nightMinutes: number
-  bankMinutes: number
+  bankMinutes: number | null
   collaborators: ReportCollaborator[]
 }

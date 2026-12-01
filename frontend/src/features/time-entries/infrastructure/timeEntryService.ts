@@ -15,6 +15,7 @@ import { entryDateAvailabilityService } from '../../approvals'
 import { normalizeCreateData } from './timeEntryValidation'
 import { SupabaseTimeEntryService } from './supabaseTimeEntryService'
 import { getCorporateDataClient, isCorporateDataActive } from '../../corporate/corporateData'
+import { getCorporateToday } from '../../../shared/lib/date'
 import {
   LEGACY_V1_TIME_ENTRY_STORAGE_KEY,
   LEGACY_V2_TIME_ENTRY_STORAGE_KEY,
@@ -33,9 +34,8 @@ export const TIME_ENTRY_STORAGE_KEY = 'apontamentos_sma'
 
 export type TimeEntryFilters = {
   contractorNumber?: string
-  primaryCode?: string
-  secondaryCode?: string
   activityId?: string
+  funcaoContrato?: string
   status?: TimeEntry['status']
 }
 
@@ -252,9 +252,8 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
     const entries = (this.read().data.entriesByCollaborator[query.collaboratorId] ?? [])
       .filter((entry) => entry.entryDate >= query.startDate && entry.entryDate <= query.endDate)
       .filter((entry) => !filters.contractorNumber || (entry.contractorNumber ?? entry.projectCode).toLocaleLowerCase().includes(filters.contractorNumber.toLocaleLowerCase()))
-      .filter((entry) => !filters.primaryCode || (entry.primaryCode ?? '').toLocaleLowerCase().includes(filters.primaryCode.toLocaleLowerCase()))
-      .filter((entry) => !filters.secondaryCode || (entry.secondaryCode ?? '').toLocaleLowerCase().includes(filters.secondaryCode.toLocaleLowerCase()))
       .filter((entry) => !filters.activityId || entry.activityId === filters.activityId)
+      .filter((entry) => !filters.funcaoContrato || (entry.funcaoContrato ?? '').toLocaleLowerCase().includes(filters.funcaoContrato.toLocaleLowerCase()))
       .filter((entry) => !filters.status || (filters.status === 'ACTIVE' ? entry.status !== 'CANCELLED' : entry.status === filters.status))
       .sort((left, right) => right.entryDate.localeCompare(left.entryDate) || right.createdAt.localeCompare(left.createdAt))
     const items = entries.slice(offset, offset + pageSize)
@@ -351,8 +350,6 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
     const normalized = normalizeCreateData({
       entryDate: overrides.entryDate ?? entry.entryDate,
       contractorNumber: overrides.contractorNumber ?? entry.contractorNumber,
-      primaryCode: overrides.primaryCode ?? entry.primaryCode,
-      secondaryCode: overrides.secondaryCode ?? entry.secondaryCode,
       funcaoContrato: overrides.funcaoContrato ?? entry.funcaoContrato,
       startTime: overrides.startTime ?? entry.startTime,
       endTime: overrides.endTime ?? entry.endTime,
@@ -425,6 +422,30 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
   }
 }
 
+export const corporateMutationPolicy: EntryMutationPolicy = {
+  canMutate: async (_collaboratorId, date) => date <= getCorporateToday(),
+  canMutateRange: async (_collaboratorId, dates) => dates.length > 0 && dates.every((date) => date <= getCorporateToday()),
+}
+
+const corporateDateGuard: EntryDateGuard = {
+  getBlock: async () => ({ blocked: false }),
+}
+
+const runtimeMutationPolicy: EntryMutationPolicy = {
+  canMutate: (collaboratorId, date) => isCorporateDataActive()
+    ? corporateMutationPolicy.canMutate(collaboratorId, date)
+    : dayApprovalService.canMutate(collaboratorId, date),
+  canMutateRange: (collaboratorId, dates) => isCorporateDataActive()
+    ? corporateMutationPolicy.canMutateRange!(collaboratorId, dates)
+    : dayApprovalService.canMutateRange(collaboratorId, dates),
+}
+
+const runtimeDateGuard: EntryDateGuard = {
+  getBlock: (collaboratorId, date) => isCorporateDataActive()
+    ? corporateDateGuard.getBlock(collaboratorId, date)
+    : entryDateAvailabilityService.getBlock(collaboratorId, date),
+}
+
 export const localTimeEntryService = new LocalStorageTimeEntryService({
   storage: createBrowserStorage(),
   resolveAssignment: (collaboratorId) => profileService.resolveAssignment(collaboratorId),
@@ -435,8 +456,8 @@ export const localTimeEntryService = new LocalStorageTimeEntryService({
 
 const corporateTimeEntryService = new SupabaseTimeEntryService({
   getClient: getCorporateDataClient,
-  mutationPolicy: dayApprovalService,
-  dateGuard: entryDateAvailabilityService,
+  mutationPolicy: runtimeMutationPolicy,
+  dateGuard: runtimeDateGuard,
   audit: auditService,
 })
 

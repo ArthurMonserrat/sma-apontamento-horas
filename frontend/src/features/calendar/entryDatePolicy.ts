@@ -16,8 +16,7 @@ export function resolveEntryDateBlock(date: string, events: CalendarEvent[]): En
   if (applicableEvents.some((event) => event.type === 'MEDICAL_LEAVE_FULL')) {
     return { blocked: true, message: 'Esta data está coberta por afastamento integral e não permite apontamentos.' }
   }
-  if (applicableEvents.some((event) => event.type === 'HOLIDAY')) {
-    return { blocked: true, message: 'Esta data é um feriado integral e não exige apontamento.' }
-  }
+  // Feriados não bloqueiam apontamentos; a jornada prevista será zero e o
+  // apontamento será tratado como extra quando houver carga vigente.
   return { blocked: false }
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { timeEntryService } from '../time-entries'
 import { workloadService } from '../workloads/infrastructure/workloadService'
+import { calculateDaySummary } from '../calendar/domain'
 import type { DailySummary } from '../../shared/types/domain'
 import type { TimeEntry } from '../time-entries/types'
 import { useSession } from '../session/useSession'
+import { isCorporateSession } from '../session/sessionActor'
 
 type DashboardState = {
   entries: TimeEntry[]
@@ -13,24 +15,31 @@ type DashboardState = {
 }
 
 export function useDailyDashboard(date: string) {
-  const { profile } = useSession()
+  const { profile, session } = useSession()
+  const corporate = isCorporateSession(session)
+  const collaboratorId = corporate ? session?.id ?? null : profile?.id ?? null
   const [state, setState] = useState<DashboardState>({ entries: [], summary: null, isLoading: true, error: null })
 
   const load = useCallback(async () => {
-    if (!profile) return
+    if (!collaboratorId) return
     setState((current) => ({ ...current, isLoading: true, error: null }))
     try {
-      const workloadVersions = await workloadService.listVersions(profile.id)
-      const [entries, summary] = await Promise.all([
-        timeEntryService.listByDate(profile.id, date),
-        timeEntryService.getDailySummary(profile.id, date, workloadVersions),
-      ])
+      const workloadVersions = await workloadService.listVersions(collaboratorId)
+      const entries = await timeEntryService.listByDate(collaboratorId, date)
+      const summary = calculateDaySummary({
+        date,
+        today: date,
+        collaboratorId,
+        entries,
+        events: [],
+        workloadVersions,
+      })
       setState({ entries, summary, isLoading: false, error: null })
     } catch (error) {
       console.error('Falha ao carregar o resumo diário.', error)
       setState({ entries: [], summary: null, isLoading: false, error: 'Não foi possível carregar o resumo do dia.' })
     }
-  }, [date, profile])
+  }, [collaboratorId, corporate, date])
 
   useEffect(() => {
     void load()

@@ -3,7 +3,7 @@ import { saveAs } from 'file-saver'
 import { demoActivities, demoCollaborator } from '../../../demo/fixtures/demoData'
 import type { DEPGerencia, DEPSquad } from '../../../demo/fixtures/mockDEP'
 import type { CollaboratorProfile } from '../../profile/types'
-import { formatMinutes } from '../../time-entries/domain'
+import { formatMinutes, isCountableTimeEntryStatus } from '../../time-entries/domain'
 import type { TimeEntry } from '../../time-entries/types'
 import { normalizeTimeEntry, type TimeEntryStorageV4 } from '../../time-entries'
 import { TIME_ENTRY_STORAGE_KEY } from '../../time-entries'
@@ -257,7 +257,7 @@ function autoFitColumns(worksheet: ExcelJS.Worksheet) {
 async function loadExportEntries(storage: StorageLike): Promise<TimeEntry[]> {
   if (!isCorporateDataActive()) return readTimeEntryStorage(storage)
   const entries = await listVisibleTimeEntries() as VisibleTimeEntry[]
-  return entries.filter((entry) => entry.status !== 'CANCELLED')
+  return entries.filter((entry) => isCountableTimeEntryStatus(entry.status))
 }
 
 async function writeWorkbook(workbook: ExcelJS.Workbook, fileName: string) {
