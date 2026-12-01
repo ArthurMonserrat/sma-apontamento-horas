@@ -8,6 +8,7 @@ import { useTour } from '../../app/providers/tourContext'
 import { useCorporateIdentity } from '../../features/profile/useCorporateIdentity'
 import { CorporateIdentityPanel } from '../../features/profile/CorporateIdentityPanel'
 import { assignmentFromPerson, useCorporatePerson } from '../../features/corporate/useCorporatePerson'
+import { WorkloadSummaryCard } from '../../features/profile/WorkloadSummaryCard'
 
 type ProfileForm = { name: string; email: string; jobTitle: string; activeSquadId: string }
 
@@ -181,6 +182,7 @@ export function PerfilPage() {
             <h2 id="signature-title" className="text-lg font-extrabold ui-heading">Padrão de Assinatura</h2>
             <p className="mt-2 text-sm ui-text-muted">A identidade e a equipe desta sessão são administradas pela diretoria. O armazenamento de assinatura corporativa ainda não está disponível.</p>
           </section>}
+          {corporate && <WorkloadSummaryCard collaboratorId={profileState.data.profile.id} jobTitle={person?.jobTitle ?? null} />}
         </div>
       )}
     </PageContainer>

@@ -8,6 +8,7 @@ import { organogramaDEP, type DEPColaborador, type DEPGerencia, type DEPSquad } 
 import { exportGeneralHoursReport, exportSquadHoursReport } from '../../features/reports/infrastructure/excelExportService'
 import { isCorporateDataActive } from '../../features/corporate/corporateData'
 import { OnlineTeamsPanel } from '../../features/teams/OnlineTeamsPanel'
+import { getJobTitleLabel } from '../../config/business'
 
 const ORGANOGRAMA_STORAGE_KEY = 'organograma_editavel_sma'
 const cargoOptions = ['Engenheiro', 'Projetista', 'Desenhista', 'Estagiário', 'Estagiário 4h']
@@ -119,8 +120,8 @@ function EditableCollaboratorCard({ colaborador, squadName, squadOptions, onSave
           <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
             Cargo
             <select value={form.cargo} onChange={(event) => setForm((current) => ({ ...current, cargo: event.target.value }))} className="mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20">
-              {cargoOptions.map((cargo) => <option key={cargo} value={cargo}>{cargo}</option>)}
-              {!cargoOptions.includes(form.cargo) && <option value={form.cargo}>{form.cargo}</option>}
+              {cargoOptions.map((cargo) => <option key={cargo} value={cargo}>{getJobTitleLabel(cargo)}</option>)}
+              {!cargoOptions.includes(form.cargo) && <option value={form.cargo}>{getJobTitleLabel(form.cargo)}</option>}
             </select>
           </label>
           <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
