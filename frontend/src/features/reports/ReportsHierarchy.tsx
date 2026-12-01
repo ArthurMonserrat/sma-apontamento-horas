@@ -4,6 +4,7 @@ import { formatMinutes, formatSignedMinutes } from '../time-entries/domain'
 import type { ReportCollaborator, ReportSupervisor } from './types'
 
 function hours(value: number) { return `${(value / 60).toFixed(1)} h` }
+function bank(value: number | null) { return value === null ? '—' : formatSignedMinutes(value) }
 
 const supervisorGridColumns = 'grid-cols-[minmax(220px,1fr)_120px_110px_100px_80px]'
 
@@ -13,7 +14,7 @@ function EntryDetails({ collaborator }: { collaborator: ReportCollaborator }) {
 
 function CollaboratorRow({ collaborator }: { collaborator: ReportCollaborator }) {
   const [open, setOpen] = useState(false)
-  return <div className="border-t border-[var(--color-border)] first:border-t-0"><button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="grid w-full grid-cols-[minmax(180px,1fr)_90px_90px_90px_auto] items-center gap-2 px-4 py-3 text-left text-sm hover:bg-[var(--color-navigation-hover)]"><span><span className="mr-2 inline-block w-4 text-[var(--color-primary)]">{open ? '−' : '+'}</span><strong>{collaborator.name}</strong>{collaborator.jobTitle && <span className="ml-2 text-xs text-[var(--color-text-muted)]">{collaborator.jobTitle}</span>}</span><span className="text-right">{hours(collaborator.workedMinutes)}</span><span className="text-right text-[var(--color-primary)]">{hours(collaborator.extraMinutes)}</span><span className={`text-right ${collaborator.bankMinutes < 0 ? 'ui-text-danger' : 'text-[var(--color-primary)]'}`}>{formatSignedMinutes(collaborator.bankMinutes)}</span><span className="text-right text-xs text-[var(--color-text-muted)]">{collaborator.entries.length} lançamento(s)</span></button>{open && <div className="px-4 pb-4"><EntryDetails collaborator={collaborator} /></div>}</div>
+  return <div className="border-t border-[var(--color-border)] first:border-t-0"><button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="grid w-full grid-cols-[minmax(180px,1fr)_90px_90px_90px_auto] items-center gap-2 px-4 py-3 text-left text-sm hover:bg-[var(--color-navigation-hover)]"><span><span className="mr-2 inline-block w-4 text-[var(--color-primary)]">{open ? '−' : '+'}</span><strong>{collaborator.name}</strong>{collaborator.jobTitle && <span className="ml-2 text-xs text-[var(--color-text-muted)]">{collaborator.jobTitle}</span>}</span><span className="text-right">{hours(collaborator.workedMinutes)}</span><span className="text-right text-[var(--color-primary)]">{hours(collaborator.extraMinutes)}</span><span title={collaborator.bankMinutes === null ? 'Carga horária ainda não definida pelo supervisor' : undefined} className={`text-right ${collaborator.bankMinutes !== null && collaborator.bankMinutes < 0 ? 'ui-text-danger' : 'text-[var(--color-primary)]'}`}>{bank(collaborator.bankMinutes)}</span><span className="text-right text-xs text-[var(--color-text-muted)]">{collaborator.entries.length} lançamento(s)</span></button>{open && <div className="px-4 pb-4"><EntryDetails collaborator={collaborator} /></div>}</div>
 }
 
 export function ReportsHierarchy({ supervisors }: { supervisors: ReportSupervisor[] }) {
@@ -43,7 +44,7 @@ export function ReportsHierarchy({ supervisors }: { supervisors: ReportSuperviso
                   <span><span className="mr-2 inline-block w-4 text-[var(--color-primary)]">{open ? '−' : '+'}</span><strong>{supervisor.name}</strong></span>
                   <span className="text-right">{hours(supervisor.workedMinutes)}</span>
                   <span className="text-right text-[var(--color-primary)]">{hours(supervisor.extraMinutes)}</span>
-                  <span className={`text-right ${supervisor.bankMinutes < 0 ? 'ui-text-danger' : 'text-[var(--color-primary)]'}`}>{formatSignedMinutes(supervisor.bankMinutes)}</span>
+                  <span className={`text-right ${supervisor.bankMinutes !== null && supervisor.bankMinutes < 0 ? 'ui-text-danger' : 'text-[var(--color-primary)]'}`}>{bank(supervisor.bankMinutes)}</span>
                   <span className="text-right text-sm text-[var(--color-text-muted)]">{supervisor.collaborators.length}</span>
                 </button>
                 {open && <div className="mx-4 mb-4 overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)]"><div className="grid grid-cols-[minmax(180px,1fr)_90px_90px_90px_auto] gap-2 px-4 py-2 text-xs font-bold uppercase tracking-wide text-[var(--color-text-muted)]"><span>Colaborador</span><span className="text-right">Horas</span><span className="text-right">Extras</span><span className="text-right">Banco</span><span className="text-right">Detalhes</span></div>{supervisor.collaborators.map((collaborator) => <CollaboratorRow key={collaborator.id} collaborator={collaborator} />)}</div>}

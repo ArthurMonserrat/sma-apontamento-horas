@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import type { Squad } from '../squads/types'
 import type { SupervisorPendingEntry } from '../supervisor/types'
 import { formatMinutes } from '../time-entries/domain'
-import { eachIsoDate, formatDatePtBr, getCorporateToday, getMonthKey, getMonthRange, isWeekend } from '../../shared/lib/date'
+import { eachIsoDate, formatDatePtBr, getCorporateToday, getMonthKey, getMonthRange } from '../../shared/lib/date'
 import { MonthlyCalendar } from './MonthlyCalendar'
 import type { CalendarVisualState, DailySummary } from './types'
+import { getBaseExpectedMinutes, getWorkloadForDate } from '../workloads/domain'
+import type { WorkloadVersion } from '../workloads/types'
 
 /** squadId: equipe atual da pessoa (diretoria filtra por equipe mesmo sem apontamentos). */
 type Collaborator = { id: string; name: string; squadId?: string | null }
@@ -14,6 +16,7 @@ type ManagerCalendarProps = {
   entries: SupervisorPendingEntry[]
   collaborators: Collaborator[]
   squads?: Pick<Squad, 'id' | 'name'>[]
+  workloadsByCollaborator?: Record<string, WorkloadVersion[]>
   role: ManagerCalendarRole
 }
 
@@ -29,7 +32,8 @@ function hasSquad(entry: SupervisorPendingEntry) {
   return Boolean(entry.assignmentSnapshot?.squadId && entry.assignmentSnapshot.squadName)
 }
 
-function visualState(expectedMinutes: number, workedMinutes: number, date: string, today: string): CalendarVisualState {
+function visualState(expectedMinutes: number, workedMinutes: number, date: string, today: string, workloadDefined: boolean): CalendarVisualState {
+  if (!workloadDefined) return 'NO_WORKLOAD'
   if (date > today) return 'NO_SCHEDULE'
   if (workedMinutes === 0) return 'NO_ENTRY'
   if (workedMinutes < expectedMinutes) return 'INCOMPLETE'
@@ -37,12 +41,25 @@ function visualState(expectedMinutes: number, workedMinutes: number, date: strin
   return 'EXCEEDED'
 }
 
-function createSummary(date: string, entries: SupervisorPendingEntry[], collaboratorId: string, today: string): DailySummary {
+function createSummary(
+  date: string,
+  entries: SupervisorPendingEntry[],
+  collaboratorIds: string[],
+  today: string,
+  workloadsByCollaborator: Record<string, WorkloadVersion[]>,
+): DailySummary {
   const selectedEntries = entries.filter((entry) => (
-    (collaboratorId === ALL_COLLABORATORS || entry.collaboratorId === collaboratorId)
+    collaboratorIds.includes(entry.collaboratorId)
     && entry.entryDate === date
   ))
-  const expectedMinutes = isWeekend(date) ? 0 : 480
+  const selectedEntriesByCollaborator = new Map<string, number>()
+  selectedEntries.forEach((entry) => selectedEntriesByCollaborator.set(entry.collaboratorId, (selectedEntriesByCollaborator.get(entry.collaboratorId) ?? 0) + entry.durationMinutes))
+  const workloadDefined = collaboratorIds.some((collaboratorId) => Boolean(getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)))
+  const expectedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => total + getBaseExpectedMinutes(date, workloadsByCollaborator[collaboratorId] ?? []), 0)
+  const countedWorkedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => {
+    const workload = getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)
+    return workload ? total + (selectedEntriesByCollaborator.get(collaboratorId) ?? 0) : total
+  }, 0)
   const workedMinutes = date > today ? 0 : selectedEntries.reduce((total, entry) => total + entry.durationMinutes, 0)
   return {
     date,
@@ -50,13 +67,14 @@ function createSummary(date: string, entries: SupervisorPendingEntry[], collabor
     expectedMinutes,
     justifiedMinutes: 0,
     workedMinutes,
-    regularMinutes: Math.min(workedMinutes, expectedMinutes),
-    extraMinutes: Math.max(workedMinutes - expectedMinutes, 0),
-    missingMinutes: Math.max(expectedMinutes - workedMinutes, 0),
-    balanceMinutes: workedMinutes - expectedMinutes,
+    regularMinutes: workloadDefined ? Math.min(countedWorkedMinutes, expectedMinutes) : 0,
+    extraMinutes: workloadDefined ? Math.max(countedWorkedMinutes - expectedMinutes, 0) : 0,
+    missingMinutes: workloadDefined ? Math.max(expectedMinutes - countedWorkedMinutes, 0) : 0,
+    balanceMinutes: workloadDefined ? countedWorkedMinutes - expectedMinutes : 0,
     isFuture: date > today,
     hasIntegralEventConflict: false,
-    visualState: visualState(expectedMinutes, workedMinutes, date, today),
+    visualState: visualState(expectedMinutes, countedWorkedMinutes, date, today, workloadDefined),
+    workloadDefined,
   }
 }
 
@@ -66,7 +84,7 @@ function statusLabel(status: SupervisorPendingEntry['status']) {
   return 'Pendente'
 }
 
-export function ManagerCalendar({ entries, collaborators, squads = [], role }: ManagerCalendarProps) {
+export function ManagerCalendar({ entries, collaborators, squads = [], workloadsByCollaborator = {}, role }: ManagerCalendarProps) {
   const today = getCorporateToday()
   const isDirector = role === 'DIRECTOR_ADMIN'
   const [selectedSquadId, setSelectedSquadId] = useState(ALL_SQUADS)
@@ -118,9 +136,17 @@ export function ManagerCalendar({ entries, collaborators, squads = [], role }: M
     ))
   ), [selectedCollaboratorId, squadScopedEntries])
 
+  const selectedCollaboratorIds = useMemo(() => {
+    if (selectedCollaboratorId !== ALL_COLLABORATORS) return [selectedCollaboratorId]
+    return Array.from(new Set([
+      ...collaborators.map((collaborator) => collaborator.id),
+      ...visibleEntries.map((entry) => entry.collaboratorId),
+    ]))
+  }, [collaborators, selectedCollaboratorId, visibleEntries])
+
   const days = useMemo(() => (
-    eachIsoDate(monthRange.startDate, monthRange.endDate).map((date) => createSummary(date, visibleEntries, selectedCollaboratorId, today))
-  ), [monthRange.endDate, monthRange.startDate, selectedCollaboratorId, today, visibleEntries])
+    eachIsoDate(monthRange.startDate, monthRange.endDate).map((date) => createSummary(date, visibleEntries, selectedCollaboratorIds, today, workloadsByCollaborator))
+  ), [monthRange.endDate, monthRange.startDate, selectedCollaboratorIds, today, visibleEntries, workloadsByCollaborator])
 
   const previewsByDate = useMemo(() => visibleEntries.reduce<Record<string, PreviewEntry[]>>((result, entry) => {
     const preview: PreviewEntry = {

@@ -8,12 +8,14 @@ import { organogramaDEP } from '../../demo/fixtures/mockDEP'
 import { ReportsHierarchy } from '../../features/reports/ReportsHierarchy'
 import { formatMinutes, formatSignedMinutes } from '../../features/time-entries/domain'
 import type { ReportEntry, ReportStatus, ReportSupervisor } from '../../features/reports/types'
-import { eachIsoDate, getCorporateToday, getMonthKey, getMonthRange, isWeekend } from '../../shared/lib/date'
+import { eachIsoDate, getCorporateToday, getMonthKey, getMonthRange } from '../../shared/lib/date'
 import { listVisibleTimeEntries } from '../../features/time-entries/infrastructure/visibleTimeEntries'
 import { isCorporateDataActive } from '../../features/corporate/corporateData'
 import { onlineTeamService, type OnlineTeam } from '../../features/teams/infrastructure/onlineTeamService'
 import { exportDirectorateReport, type DirectorateReportRow } from '../../features/reports/infrastructure/excelExportService'
 import { HoursReportsPanel } from '../../features/reports/hours/HoursReportsPanel'
+import { getBaseExpectedMinutes, getWorkloadForDate } from '../../features/workloads/domain'
+import { workloadService, type WorkloadVersionsByCollaborator } from '../../features/workloads/infrastructure/workloadService'
 
 const statusOptions: Array<{ value: '' | ReportStatus, label: string }> = [
   { value: '', label: 'Todos os status' }, { value: 'PENDING', label: 'Pendente' }, { value: 'APPROVED', label: 'Aprovado' }, { value: 'REJECTED', label: 'Rejeitado' },
@@ -38,7 +40,12 @@ function parseReportEntries(rawEntries: unknown[]): ReportEntry[] {
 
 function slug(value: string) { return value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-') }
 function sumMinutes(entries: ReportEntry[], selector: (entry: ReportEntry) => number) { return entries.reduce((total, entry) => total + selector(entry), 0) }
-function expectedMinutes(startDate: string, endDate: string) { return eachIsoDate(startDate, endDate).filter((date) => !isWeekend(date)).length * 480 }
+function expectedMinutes(collaboratorId: string, startDate: string, endDate: string, workloadsByCollaborator: WorkloadVersionsByCollaborator) {
+  const versions = workloadsByCollaborator[collaboratorId] ?? []
+  const dates = eachIsoDate(startDate, endDate)
+  if (!dates.some((date) => getWorkloadForDate(versions, date))) return null
+  return dates.reduce((total, date) => total + getBaseExpectedMinutes(date, versions), 0)
+}
 function statusLabel(status: ReportStatus) { return status === 'PENDING' ? 'Pendente' : status === 'APPROVED' ? 'Aprovado' : status === 'REJECTED' ? 'Rejeitado' : status === 'CANCELLED' ? 'Cancelado' : 'Ativo' }
 function flattenReportRows(supervisors: ReportSupervisor[]): DirectorateReportRow[] {
   return supervisors.flatMap((supervisor) => supervisor.collaborators.flatMap((collaborator) => collaborator.entries.map((entry) => ({
@@ -48,7 +55,7 @@ function flattenReportRows(supervisors: ReportSupervisor[]): DirectorateReportRo
     horasTrabalhadas: formatMinutes(entry.durationMinutes),
     horasExtras: formatMinutes(entry.extraMinutes),
     horasNoturnas: formatMinutes(entry.nightMinutes),
-    bancoDeHoras: formatSignedMinutes(collaborator.bankMinutes),
+    bancoDeHoras: collaborator.bankMinutes === null ? 'Carga não definida' : formatSignedMinutes(collaborator.bankMinutes),
     status: statusLabel(entry.status),
   }))))
 }
@@ -67,6 +74,7 @@ export function RelatoriosPage() {
   const [isExporting, setIsExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [workloadsByCollaborator, setWorkloadsByCollaborator] = useState<WorkloadVersionsByCollaborator>({})
   useEffect(() => {
     let active = true
     void listVisibleTimeEntries()
@@ -91,6 +99,21 @@ export function RelatoriosPage() {
     label: [team.supervisorName, ...team.coSupervisorNames].join(', '),
     members: team.members,
   })), [onlineTeams])
+  const workloadCollaboratorIds = useMemo(() => Array.from(new Set([
+    ...entries.map((entry) => entry.collaboratorId),
+    ...teamGroups.flatMap((group) => group.members.map((member) => member.id)),
+  ])), [entries, teamGroups])
+  useEffect(() => {
+    let active = true
+    if (workloadCollaboratorIds.length === 0) {
+      setWorkloadsByCollaborator({})
+      return () => { active = false }
+    }
+    void workloadService.listVersionsForCollaborators(workloadCollaboratorIds)
+      .then((workloads) => { if (active) setWorkloadsByCollaborator(workloads) })
+      .catch(() => { if (active) setWorkloadsByCollaborator({}) })
+    return () => { active = false }
+  }, [workloadCollaboratorIds])
   // Cada apontamento conta para a supervisão atual da pessoa (não a do dia em que foi lançado).
   const groupedEntries = useMemo(() => {
     if (!corporate) return entries
@@ -113,11 +136,12 @@ export function RelatoriosPage() {
         const current = collaboratorMap.get(entry.collaboratorId) ?? { name: entry.collaboratorName ?? (entry.collaboratorId === 'demo-collaborator-001' ? 'Colaborador' : entry.collaboratorId), jobTitle: entry.collaboratorJobTitle, entries: [] }
         collaboratorMap.set(entry.collaboratorId, { ...current, entries: [...current.entries, entry] })
       })
-      const collaborators = Array.from(collaboratorMap.entries()).map(([id, collaborator]) => { const workedMinutes = sumMinutes(collaborator.entries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes); return { id, name: collaborator.name, jobTitle: collaborator.jobTitle, workedMinutes, extraMinutes: sumMinutes(collaborator.entries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(collaborator.entries, (entry) => entry.nightMinutes), bankMinutes: workedMinutes - expectedMinutes(startDate, endDate), entries: collaborator.entries } })
-      const workedMinutes = sumMinutes(supervisorEntries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes)
-      return { id: slug(name), name, workedMinutes, extraMinutes: sumMinutes(supervisorEntries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(supervisorEntries, (entry) => entry.nightMinutes), bankMinutes: workedMinutes - expectedMinutes(startDate, endDate), collaborators }
-    }).sort((a, b) => a.name.localeCompare(b.name))
-  }, [endDate, filteredEntries, organograma, startDate, teamGroups])
+       const collaborators = Array.from(collaboratorMap.entries()).map(([id, collaborator]) => { const workedMinutes = sumMinutes(collaborator.entries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes); const expected = expectedMinutes(id, startDate, endDate, workloadsByCollaborator); return { id, name: collaborator.name, jobTitle: collaborator.jobTitle, workedMinutes, extraMinutes: sumMinutes(collaborator.entries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(collaborator.entries, (entry) => entry.nightMinutes), bankMinutes: expected === null ? null : workedMinutes - expected, entries: collaborator.entries } })
+       const bankMinutes = collaborators.some((collaborator) => collaborator.bankMinutes === null) ? null : collaborators.reduce((total, collaborator) => total + (collaborator.bankMinutes ?? 0), 0)
+       const workedMinutes = sumMinutes(supervisorEntries, (entry) => entry.status === 'CANCELLED' ? 0 : entry.durationMinutes)
+       return { id: slug(name), name, workedMinutes, extraMinutes: sumMinutes(supervisorEntries, (entry) => entry.extraMinutes), nightMinutes: sumMinutes(supervisorEntries, (entry) => entry.nightMinutes), bankMinutes, collaborators }
+     }).sort((a, b) => a.name.localeCompare(b.name))
+   }, [endDate, filteredEntries, organograma, startDate, teamGroups, workloadsByCollaborator])
   const activeEntries = filteredEntries.filter((entry) => entry.status !== 'CANCELLED')
   const totalMinutes = sumMinutes(activeEntries, (entry) => entry.durationMinutes)
   const extraMinutes = sumMinutes(activeEntries, (entry) => entry.extraMinutes)

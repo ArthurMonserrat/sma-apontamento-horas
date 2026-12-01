@@ -532,6 +532,7 @@ export function SupervisorPage() {
                 <ManagerCalendar
                   entries={dashboard.entries}
                   collaborators={dashboard.collaborators}
+                  workloadsByCollaborator={dashboard.workloadsByCollaborator}
                   role="SUPERVISOR"
                 />
                 <BalancePeriodFilter

@@ -73,6 +73,16 @@ export class LocalWorkloadService {
     return this.read().versions.filter((version) => version.collaboratorId === collaboratorId).sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom))
   }
 
+  async listVersionsForCollaborators(collaboratorIds: string[]): Promise<WorkloadVersionsByCollaborator> {
+    const versions = this.read().versions
+    return Object.fromEntries(
+      Array.from(new Set(collaboratorIds.filter(Boolean))).map((collaboratorId) => [
+        collaboratorId,
+        versions.filter((version) => version.collaboratorId === collaboratorId).sort((left, right) => left.effectiveFrom.localeCompare(right.effectiveFrom)),
+      ]),
+    )
+  }
+
   async getCurrent(collaboratorId: string, date: string) {
     return getWorkloadForDate(await this.listVersions(collaboratorId), date) ?? null
   }
@@ -172,6 +182,18 @@ export class SupabaseWorkloadService {
     return ((data ?? []) as WorkloadRow[]).map(rowToVersion)
   }
 
+  async listVersionsForCollaborators(collaboratorIds: string[]): Promise<WorkloadVersionsByCollaborator> {
+    const ids = Array.from(new Set(collaboratorIds.filter(Boolean)))
+    if (ids.length === 0) return {}
+    const { data, error } = await this.client().from('workloads').select('*').in('profile_id', ids).order('valid_from', { ascending: true })
+    if (error) throw corporateDataError(error, 'Não foi possível carregar as cargas horárias.')
+    return ((data ?? []) as WorkloadRow[]).reduce<WorkloadVersionsByCollaborator>((result, row) => {
+      const version = rowToVersion(row)
+      result[version.collaboratorId] = [...(result[version.collaboratorId] ?? []), version]
+      return result
+    }, Object.fromEntries(ids.map((id) => [id, [] as WorkloadVersion[]])))
+  }
+
   async getCurrent(collaboratorId: string, date: string) {
     return getWorkloadForDate(await this.listVersions(collaboratorId), date) ?? null
   }
@@ -223,6 +245,8 @@ export class SupabaseWorkloadService {
 
 export type WorkloadService = LocalWorkloadService | SupabaseWorkloadService
 
+export type WorkloadVersionsByCollaborator = Record<string, WorkloadVersion[]>
+
 const localWorkloadService = new LocalWorkloadService({
   storage: createBrowserStorage(), initialVersions: demoWorkloadVersions,
 })
@@ -230,6 +254,7 @@ const supabaseWorkloadService = new SupabaseWorkloadService()
 
 export const workloadService = {
   listVersions: (collaboratorId: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersions(collaboratorId),
+  listVersionsForCollaborators: (collaboratorIds: string[]) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersionsForCollaborators(collaboratorIds),
   getCurrent: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getCurrent(collaboratorId, date),
   createInitial: (collaboratorId: string, dailyMinutes: number, effectiveFrom: string) => localWorkloadService.createInitial(collaboratorId, dailyMinutes, effectiveFrom),
   saveVersion: (collaboratorId: string, input: WorkloadVersionInput) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).saveVersion(collaboratorId, input),

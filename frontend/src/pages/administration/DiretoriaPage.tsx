@@ -17,6 +17,7 @@ import type { Squad } from '../../features/squads/types'
 import { ManagerCalendar } from '../../features/calendar/ManagerCalendar'
 import { formatMinutes } from '../../features/time-entries/domain'
 import { useTour } from '../../app/providers/tourContext'
+import { workloadService, type WorkloadVersionsByCollaborator } from '../../features/workloads/infrastructure/workloadService'
 
 type DiretoriaEntry = {
   id: string
@@ -94,6 +95,7 @@ export function DiretoriaPage() {
   const [managerEntries, setManagerEntries] = useState<SupervisorPendingEntry[]>([])
   const [managerSquads, setManagerSquads] = useState<Array<Pick<Squad, 'id' | 'name'>>>([])
   const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; squadId: string | null }>>([])
+  const [managerWorkloads, setManagerWorkloads] = useState<WorkloadVersionsByCollaborator>({})
   const currentMonth = getMonthKey(new Date().toISOString().slice(0, 10))
   const corporate = isCorporateDataActive()
 
@@ -126,12 +128,17 @@ export function DiretoriaPage() {
         setManagerEntries(loadedEntries)
         setManagerSquads(loadedTeams.squads)
         setManagerCollaborators(loadedTeams.collaborators)
+        return workloadService.listVersionsForCollaborators(loadedTeams.collaborators.map((collaborator) => collaborator.id))
+      })
+      .then((loadedWorkloads) => {
+        if (active && loadedWorkloads) setManagerWorkloads(loadedWorkloads)
       })
       .catch(() => {
         if (!active) return
         setManagerEntries([])
         setManagerSquads([])
         setManagerCollaborators([])
+        setManagerWorkloads({})
       })
     return () => { active = false }
   }, [])
@@ -224,6 +231,7 @@ export function DiretoriaPage() {
               entries={managerEntries}
               collaborators={managerCollaborators}
               squads={managerSquads}
+              workloadsByCollaborator={managerWorkloads}
               role="DIRECTOR_ADMIN"
             />
           </div>
