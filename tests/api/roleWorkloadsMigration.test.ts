@@ -53,6 +53,7 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     const sql = readMigration()
     expect(sql).toContain("e.status not in ('cancelled', 'rejected')")
     expect(sql).toMatch(/entry_date < private\.banco1_today\(\)/)
+    expect(sql).toMatch(/sum\(d\.worked_minutes\) filter \(where d\.workload_defined and d\.entry_date < private\.banco1_today\(\)\)/)
     expect(sql).toMatch(/banco1_time_off_requests[\s\S]*status = 'approved'/)
     expect(sql).toMatch(/extract\(isodow from/)
     expect(sql).toMatch(/holiday_dates/)

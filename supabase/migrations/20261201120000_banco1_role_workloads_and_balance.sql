@@ -493,13 +493,13 @@ begin
     )
     select coalesce(bool_or(d.workload_defined), false),
            f.first_effective_date,
-           coalesce(sum(d.expected_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.worked_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.regular_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.extra_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.missing_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.balance_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(count(*) filter (where d.pending), 0)::bigint
+           coalesce(sum(d.expected_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.worked_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.regular_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.extra_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.missing_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.balance_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(count(*) filter (where d.workload_defined and d.pending), 0)::bigint
     from days as d
     cross join first_effective as f;
 end;
