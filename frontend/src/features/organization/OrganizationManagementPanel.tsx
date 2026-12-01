@@ -4,6 +4,7 @@ import { onlineTeamService } from '../teams/infrastructure/onlineTeamService'
 import { applyPreregistrationToProfile, linkTeamDepartment, listOrganization, parseOrganizationWorkbook, removePreregistration, saveActivity, saveDepartment, upsertPreregistration, validateOrganizationImport, type OrganizationImport, type ImportIssue } from './infrastructure/organizationService'
 
 type OrganizationState = Awaited<ReturnType<typeof listOrganization>>
+type ImportResult = { sourceRow: number; entity: string; status: 'OK' | 'ERRO'; message: string }
 
 export function OrganizationManagementPanel() {
   const [organization, setOrganization] = useState<OrganizationState | null>(null)
@@ -18,6 +19,9 @@ export function OrganizationManagementPanel() {
   const [activityGroupId, setActivityGroupId] = useState('')
   const [activityType, setActivityType] = useState('TRABALHO')
   const [preview, setPreview] = useState<{ input: OrganizationImport; issues: ImportIssue[] } | null>(null)
+  const [importResults, setImportResults] = useState<ImportResult[]>([])
+  const [editingRegistrationId, setEditingRegistrationId] = useState<string | null>(null)
+  const [editingRegistration, setEditingRegistration] = useState({ name: '', jobTitle: '', departmentId: '', teamId: '' })
   const [isBusy, setBusy] = useState(false)
 
   const client = getCorporateDataClient()
@@ -57,37 +61,57 @@ export function OrganizationManagementPanel() {
   const handleFile = async (file?: File) => {
     if (!file || !organization) return
     setError(null); setFeedback(null)
-    try { const input = await parseOrganizationWorkbook(file); setPreview({ input, issues: validateOrganizationImport(input, { ...organization, people }) }) } catch (parseError) { setError(parseError instanceof Error ? parseError.message : 'Não foi possível ler a planilha.') }
+    try { const input = await parseOrganizationWorkbook(file); setPreview({ input, issues: validateOrganizationImport(input, { ...organization, people }) }); setImportResults([]) } catch (parseError) { setError(parseError instanceof Error ? parseError.message : 'Não foi possível ler a planilha.') }
   }
 
   const confirmImport = async () => {
-    if (!client || !organization || !preview || preview.issues.length > 0) return
+    if (!client || !organization || !preview) return
     setBusy(true); setError(null)
+    const results: ImportResult[] = []
+    const issuesFor = (sourceRow: number) => preview.issues.filter((issue) => issue.sourceRow === sourceRow)
+    const recordIssues = (sourceRow: number, entity: string) => issuesFor(sourceRow).forEach((issue) => results.push({ sourceRow, entity, status: 'ERRO', message: `${issue.field}: ${issue.message}` }))
+    const runRow = async (sourceRow: number, entity: string, action: () => Promise<void>) => {
+      try { await action(); results.push({ sourceRow, entity, status: 'OK', message: 'Processado.' }) } catch (rowError) { results.push({ sourceRow, entity, status: 'ERRO', message: rowError instanceof Error ? rowError.message : 'Falha ao processar a linha.' }) }
+    }
     try {
       const groups = new Map(organization.groups.map((group) => [group.name.toLocaleLowerCase(), group]))
-      for (const row of preview.input.departments) { const group = groups.get(row.groupName.toLocaleLowerCase()); if (group) await saveDepartment(client, { name: row.name, activityGroupId: group.id }) }
-      await reload()
+      const departmentIds = new Map(organization.departments.map((department) => [department.name.toLocaleLowerCase(), department.id]))
+      for (const row of preview.input.departments) {
+        const rowIssues = issuesFor(row.sourceRow)
+        if (rowIssues.length > 0) { recordIssues(row.sourceRow, 'Departamento'); continue }
+        const group = groups.get(row.groupName.toLocaleLowerCase())
+        if (!group) { results.push({ sourceRow: row.sourceRow, entity: 'Departamento', status: 'ERRO', message: 'Grupo de atividades inexistente.' }); continue }
+        await runRow(row.sourceRow, 'Departamento', async () => { const id = await saveDepartment(client, { id: departmentIds.get(row.name.toLocaleLowerCase()), name: row.name, activityGroupId: group.id }); departmentIds.set(row.name.toLocaleLowerCase(), id) })
+      }
       const fresh = await listOrganization(client)
-      const freshDepartments = new Map(fresh.departments.map((department) => [department.name.toLocaleLowerCase(), department]))
+      for (const department of fresh.departments) departmentIds.set(department.name.toLocaleLowerCase(), department.id)
+      const teamIds = new Map(fresh.teams.map((team) => [team.name.toLocaleLowerCase(), team.id]))
       for (const row of preview.input.teams) {
+        const rowIssues = issuesFor(row.sourceRow)
+        if (rowIssues.length > 0) { recordIssues(row.sourceRow, 'Equipe'); continue }
         const supervisor = people.find((person) => person.email.toLocaleLowerCase() === row.supervisorEmail)
-        const existing = fresh.teams.find((team) => team.name.toLocaleLowerCase() === row.name.toLocaleLowerCase())
-        if (!supervisor) continue
-        const teamId = await onlineTeamService.saveTeam({ id: existing?.id, name: row.name, supervisorId: supervisor.id, memberIds: [] })
-        const department = freshDepartments.get(row.departmentName.toLocaleLowerCase())
-        if (department) await linkTeamDepartment(client, teamId, department.id)
+        const departmentId = departmentIds.get(row.departmentName.toLocaleLowerCase())
+        if (!supervisor || !departmentId) { results.push({ sourceRow: row.sourceRow, entity: 'Equipe', status: 'ERRO', message: !supervisor ? 'Supervisor sem cadastro corporativo.' : 'Departamento não encontrado.' }); continue }
+        await runRow(row.sourceRow, 'Equipe', async () => { const teamId = await onlineTeamService.saveTeam({ id: teamIds.get(row.name.toLocaleLowerCase()), name: row.name, supervisorId: supervisor.id, memberIds: [] }); await linkTeamDepartment(client, teamId, departmentId); teamIds.set(row.name.toLocaleLowerCase(), teamId) })
       }
       const afterTeams = await listOrganization(client)
-      const teamsByName = new Map(afterTeams.teams.map((team) => [team.name.toLocaleLowerCase(), team]))
+      for (const team of afterTeams.teams) teamIds.set(team.name.toLocaleLowerCase(), team.id)
       for (const row of preview.input.collaborators) {
-        const team = teamsByName.get(row.teamName.toLocaleLowerCase())
-        const departmentId = team?.departmentId ?? null
-        const id = await upsertPreregistration(client, { email: row.email, name: row.name, jobTitle: row.jobTitle, departmentId, teamId: team?.id ?? null })
-        const existingProfile = people.find((person) => person.email.toLocaleLowerCase() === row.email)
-        if (existingProfile) await applyPreregistrationToProfile(client, id, existingProfile.id)
+        const rowIssues = issuesFor(row.sourceRow)
+        if (rowIssues.length > 0) { recordIssues(row.sourceRow, 'Colaborador'); continue }
+        const teamId = teamIds.get(row.teamName.toLocaleLowerCase()) ?? null
+        const departmentId = afterTeams.teams.find((team) => team.id === teamId)?.departmentId ?? null
+        await runRow(row.sourceRow, 'Colaborador', async () => { const id = await upsertPreregistration(client, { email: row.email, name: row.name, jobTitle: row.jobTitle, departmentId, teamId }); const existingProfile = people.find((person) => person.email.toLocaleLowerCase() === row.email); if (existingProfile) await applyPreregistrationToProfile(client, id, existingProfile.id) })
       }
-      setPreview(null); await reload(); setFeedback('Importação concluída. As linhas válidas foram processadas.')
-    } catch (importError) { setError(importError instanceof Error ? importError.message : 'A importação foi interrompida.') } finally { setBusy(false) }
+      setImportResults(results); await reload(); setFeedback('Importação concluída. As linhas válidas foram processadas; as demais estão listadas abaixo.')
+    } catch (importError) { setImportResults(results); setError(importError instanceof Error ? importError.message : 'A importação foi interrompida.') } finally { setBusy(false) }
+  }
+
+  const startEditingRegistration = (registration: OrganizationState['preregistrations'][number]) => { setEditingRegistrationId(registration.id); setEditingRegistration({ name: registration.fullName, jobTitle: registration.jobTitle ?? '', departmentId: registration.departmentId ?? '', teamId: registration.teamId ?? '' }) }
+  const saveEditedRegistration = async () => {
+    if (!client || !organization || !editingRegistrationId) return
+    setBusy(true); setError(null)
+    try { const registration = organization.preregistrations.find((item) => item.id === editingRegistrationId); if (!registration) return; await upsertPreregistration(client, { id: registration.id, email: registration.corporateEmail, name: editingRegistration.name, jobTitle: editingRegistration.jobTitle, departmentId: editingRegistration.departmentId || null, teamId: editingRegistration.teamId || null }); setEditingRegistrationId(null); await reload(); setFeedback('Pré-cadastro atualizado.') } catch (saveError) { setError(saveError instanceof Error ? saveError.message : 'Não foi possível atualizar o pré-cadastro.') } finally { setBusy(false) }
   }
 
   if (!organization) return <section className="rounded-2xl border ui-border ui-surface p-5"><h2 className="text-xl font-extrabold ui-heading">Organização e pré-cadastro</h2><p className="mt-3 text-sm ui-text-muted">{error ?? 'Carregando departamentos, atividades e pré-cadastros…'}</p></section>
@@ -100,7 +124,7 @@ export function OrganizationManagementPanel() {
       <div className="rounded-xl border ui-border p-4"><h3 className="font-bold ui-heading">Vincular equipe</h3><select aria-label="Equipe" value={selectedTeamId} onChange={(event) => setSelectedTeamId(event.target.value)} className="mt-3 w-full ui-field rounded-xl px-3 py-2"><option value="">Equipe</option>{organization.teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select><select aria-label="Departamento" value={selectedDepartmentId} onChange={(event) => setSelectedDepartmentId(event.target.value)} className="mt-2 w-full ui-field rounded-xl px-3 py-2"><option value="">Departamento</option>{organization.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select><button type="button" onClick={() => void linkTeam()} disabled={isBusy || !selectedTeamId || !selectedDepartmentId} className="ui-button-primary mt-3 w-full">Vincular</button></div>
       <div className="rounded-xl border ui-border p-4"><h3 className="font-bold ui-heading">Nova atividade</h3><input aria-label="Nome da atividade" value={activityName} onChange={(event) => setActivityName(event.target.value)} placeholder="Nome" className="mt-3 w-full ui-field rounded-xl px-3 py-2" /><select aria-label="Grupo da atividade" value={activityGroupId} onChange={(event) => setActivityGroupId(event.target.value)} className="mt-2 w-full ui-field rounded-xl px-3 py-2">{organization.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select><select aria-label="Tipo da atividade" value={activityType} onChange={(event) => setActivityType(event.target.value)} className="mt-2 w-full ui-field rounded-xl px-3 py-2"><option value="TRABALHO">Trabalho</option><option value="AUSENCIA_JUSTIFICADA">Ausência justificada</option><option value="FOLGA_DESCONTADA">Folga descontada</option></select><button type="button" onClick={() => void saveNewActivity()} disabled={isBusy || !activityName.trim()} className="ui-button-primary mt-3 w-full">Salvar</button></div>
     </div>
-    <div className="rounded-xl border ui-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold ui-heading">Importar pré-cadastro</h3><p className="mt-1 text-sm ui-text-muted">A validação é linha a linha; a confirmação só fica disponível sem erros.</p></div><label className="ui-button-secondary cursor-pointer">Escolher .xlsx<input type="file" accept=".xlsx" className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} /></label></div>{preview && <div className="mt-4 space-y-3"><p className="text-sm ui-text-muted">{preview.input.collaborators.length} colaborador(es), {preview.input.teams.length} equipe(s), {preview.input.departments.length} departamento(s).</p>{preview.issues.length > 0 && <ul className="space-y-1 text-sm text-[var(--color-danger)]">{preview.issues.map((issue, index) => <li key={`${issue.sourceRow}-${issue.field}-${index}`}>Linha {issue.sourceRow} · {issue.field}: {issue.message}</li>)}</ul>}<button type="button" onClick={() => void confirmImport()} disabled={isBusy || preview.issues.length > 0} className="ui-button-primary">Confirmar importação</button></div>}</div>
-    <div className="grid gap-5 lg:grid-cols-2"><div><h3 className="font-bold ui-heading">Atividades cadastradas ({organization.activities.length})</h3><ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm">{organization.activities.map((activity) => <li key={activity.id} className="flex justify-between gap-3 border-b ui-border py-2"><span>{activity.name}<small className="ml-2 ui-text-muted">{activity.groupName}</small></span><span className="ui-text-muted">{activity.type}</span></li>)}</ul></div><div><h3 className="font-bold ui-heading">Pré-cadastros pendentes ({organization.preregistrations.length})</h3><ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm">{organization.preregistrations.map((registration) => <li key={registration.id} className="flex items-center justify-between gap-3 border-b ui-border py-2"><span>{registration.fullName} · {registration.corporateEmail}</span><button type="button" onClick={() => { if (client) void removePreregistration(client, registration.id).then(reload).catch((removeError) => setError(removeError instanceof Error ? removeError.message : 'Não foi possível remover.')) }} className="text-xs font-bold text-[var(--color-danger)]">Remover</button></li>)}</ul></div></div>
+    <div className="rounded-xl border ui-border p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold ui-heading">Importar pré-cadastro</h3><p className="mt-1 text-sm ui-text-muted">A validação é linha a linha; linhas válidas podem ser confirmadas mesmo quando outras têm erro.</p></div><label className="ui-button-secondary cursor-pointer">Escolher .xlsx<input type="file" accept=".xlsx" className="hidden" onChange={(event) => void handleFile(event.target.files?.[0])} /></label></div>{preview && <div className="mt-4 space-y-3"><p className="text-sm ui-text-muted">{preview.input.collaborators.length} colaborador(es), {preview.input.teams.length} equipe(s), {preview.input.departments.length} departamento(s).</p>{preview.issues.length > 0 && <ul className="space-y-1 text-sm text-[var(--color-danger)]">{preview.issues.map((issue, index) => <li key={`${issue.sourceRow}-${issue.field}-${index}`}>Linha {issue.sourceRow} · {issue.field}: {issue.message}</li>)}</ul>}<button type="button" onClick={() => void confirmImport()} disabled={isBusy} className="ui-button-primary">Confirmar linhas válidas</button></div>}{importResults.length > 0 && <div className="mt-4 overflow-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b ui-border"><th className="py-2 pr-3">Linha</th><th className="py-2 pr-3">Entidade</th><th className="py-2 pr-3">Resultado</th><th className="py-2">Mensagem</th></tr></thead><tbody>{importResults.map((result, index) => <tr key={`${result.sourceRow}-${result.entity}-${index}`} className="border-b ui-border"><td className="py-2 pr-3">{result.sourceRow}</td><td className="py-2 pr-3">{result.entity}</td><td className="py-2 pr-3">{result.status}</td><td className="py-2">{result.message}</td></tr>)}</tbody></table></div>}</div>
+    <div className="grid gap-5 lg:grid-cols-2"><div><h3 className="font-bold ui-heading">Atividades cadastradas ({organization.activities.length})</h3><ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm">{organization.activities.map((activity) => <li key={activity.id} className="flex justify-between gap-3 border-b ui-border py-2"><span>{activity.name}<small className="ml-2 ui-text-muted">{activity.groupName}</small></span><span className="ui-text-muted">{activity.type}</span></li>)}</ul></div><div><h3 className="font-bold ui-heading">Pré-cadastros pendentes ({organization.preregistrations.length})</h3><ul className="mt-2 max-h-64 space-y-2 overflow-auto text-sm">{organization.preregistrations.map((registration) => <li key={registration.id} className="border-b ui-border py-2"><div className="flex items-center justify-between gap-3"><span>{registration.fullName} · {registration.corporateEmail}</span><span className="flex gap-3"><button type="button" onClick={() => startEditingRegistration(registration)} className="text-xs font-bold ui-text">Editar</button><button type="button" onClick={() => { if (client) void removePreregistration(client, registration.id).then(reload).catch((removeError) => setError(removeError instanceof Error ? removeError.message : 'Não foi possível remover.')) }} className="text-xs font-bold text-[var(--color-danger)]">Remover</button></span></div>{editingRegistrationId === registration.id && <div className="mt-3 grid gap-2 sm:grid-cols-2"><input aria-label="Nome do pré-cadastro" value={editingRegistration.name} onChange={(event) => setEditingRegistration((current) => ({ ...current, name: event.target.value }))} className="ui-field rounded-xl px-3 py-2" /><input aria-label="Cargo do pré-cadastro" value={editingRegistration.jobTitle} onChange={(event) => setEditingRegistration((current) => ({ ...current, jobTitle: event.target.value }))} className="ui-field rounded-xl px-3 py-2" /><select aria-label="Departamento do pré-cadastro" value={editingRegistration.departmentId} onChange={(event) => setEditingRegistration((current) => ({ ...current, departmentId: event.target.value }))} className="ui-field rounded-xl px-3 py-2"><option value="">Sem departamento</option>{organization.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select><select aria-label="Equipe do pré-cadastro" value={editingRegistration.teamId} onChange={(event) => setEditingRegistration((current) => ({ ...current, teamId: event.target.value }))} className="ui-field rounded-xl px-3 py-2"><option value="">Sem equipe</option>{organization.teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select><span className="flex gap-2 sm:col-span-2"><button type="button" onClick={() => void saveEditedRegistration()} disabled={isBusy} className="ui-button-primary">Salvar edição</button><button type="button" onClick={() => setEditingRegistrationId(null)} className="ui-button-secondary">Cancelar</button></span></div>}</li>)}</ul></div></div>
   </section>
 }
