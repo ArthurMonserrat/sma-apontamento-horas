@@ -154,7 +154,11 @@ function rowToVersion(row: WorkloadRow): WorkloadVersion {
 }
 
 export class SupabaseWorkloadService {
-  constructor(private readonly getClient: () => ReturnType<typeof getCorporateDataClient> = getCorporateDataClient) {}
+  private readonly getClient: () => ReturnType<typeof getCorporateDataClient>
+
+  constructor(getClient: () => ReturnType<typeof getCorporateDataClient> = getCorporateDataClient) {
+    this.getClient = getClient
+  }
 
   private client() {
     const client = this.getClient()

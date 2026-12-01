@@ -37,7 +37,11 @@ function toAggregate(row: BalanceRow): BalanceAggregate {
 }
 
 export class SupabaseBalanceSummaryService {
-  constructor(private readonly getClient: () => SupabaseClient | null = getCorporateDataClient) {}
+  private readonly getClient: () => SupabaseClient | null
+
+  constructor(getClient: () => SupabaseClient | null = getCorporateDataClient) {
+    this.getClient = getClient
+  }
 
   async get(collaboratorId: string, startDate: string, endDate: string, holidayDates: string[] = []) {
     const client = this.getClient()
