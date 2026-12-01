@@ -39,13 +39,14 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
   it('define as RPCs protegidas para dias e resumo agregado', () => {
     const sql = readMigration()
     expect(sql).toContain('create or replace function public.banco1_get_balance_days(')
-    expect(sql).toContain('create or replace function public.banco1_get_balance_summary(')
+    expect(sql).toContain('create function public.banco1_get_balance_summary(')
     expect(sql).toMatch(/security definer[\s\S]*set search_path = ''/)
     expect(sql).toMatch(/auth\.uid\(\)[\s\S]*private\.module_role\('banco_1'\)/)
     expect(sql).toMatch(/grant execute on function public\.banco1_get_balance_days[\s\S]*to authenticated/)
     expect(sql).toMatch(/grant execute on function public\.banco1_get_balance_summary[\s\S]*to authenticated/)
     expect(sql).toMatch(/revoke all privileges on function public\.banco1_get_balance_days[\s\S]*from public, anon/)
     expect(sql).toMatch(/revoke all privileges on function public\.banco1_get_balance_summary[\s\S]*from public, anon/)
+    expect(sql).toContain('create or replace function public.banco1_get_workload_history(')
   })
 
   it('aplica as regras de datas, ausências e status dos apontamentos no banco', () => {

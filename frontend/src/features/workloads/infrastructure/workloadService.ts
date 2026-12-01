@@ -1,4 +1,4 @@
-import type { WorkloadVersion } from '../types'
+import type { EffectiveWorkloadHistory, WorkloadVersion } from '../types'
 import type { WorkloadWeekdayMinutes } from '../types'
 import { getWorkloadForDate } from '../domain'
 import { demoWorkloadVersions } from '../../../demo/fixtures/demoData'
@@ -100,6 +100,18 @@ export class LocalWorkloadService {
     }
   }
 
+  async listEffectiveHistory(collaboratorId: string): Promise<EffectiveWorkloadHistory[]> {
+    return (await this.listVersions(collaboratorId)).map((version) => ({
+      id: version.id,
+      source: 'SUPERVISOR_EXCEPTION' as const,
+      jobTitle: null,
+      effectiveFrom: version.effectiveFrom,
+      effectiveTo: version.validTo ?? null,
+      weekdayMinutes: version.weekdayMinutes,
+      dailyMinutes: version.dailyMinutes,
+    }))
+  }
+
   async createInitial(collaboratorId: string, dailyMinutes: number, effectiveFrom: string) {
     if (!validMinutes(dailyMinutes) || dailyMinutes === 0) throw new Error('Informe uma carga diária válida.')
     if (!isIsoDate(effectiveFrom)) throw new Error('Informe uma data de início válida.')
@@ -153,6 +165,40 @@ type WorkloadRow = {
   valid_from: string
   valid_to?: string | null
   created_at: string
+}
+
+type EffectiveWorkloadHistoryRow = {
+  id: string
+  source: 'JOB_TITLE' | 'SUPERVISOR_EXCEPTION'
+  job_title: string | null
+  effective_from: string
+  effective_to: string | null
+  monday_minutes_target: number | null
+  tuesday_minutes_target: number | null
+  wednesday_minutes_target: number | null
+  thursday_minutes_target: number | null
+  friday_minutes_target: number | null
+  saturday_minutes_target: number | null
+  sunday_minutes_target: number | null
+}
+
+function rowToEffectiveHistory(row: EffectiveWorkloadHistoryRow): EffectiveWorkloadHistory {
+  const weekdayMinutes = {
+    monday: Number(row.monday_minutes_target ?? 0),
+    tuesday: Number(row.tuesday_minutes_target ?? 0),
+    wednesday: Number(row.wednesday_minutes_target ?? 0),
+    thursday: Number(row.thursday_minutes_target ?? 0),
+    friday: Number(row.friday_minutes_target ?? 0),
+  }
+  return {
+    id: row.id,
+    source: row.source,
+    jobTitle: row.job_title,
+    effectiveFrom: row.effective_from,
+    effectiveTo: row.effective_to,
+    weekdayMinutes,
+    dailyMinutes: Math.round(Object.values(weekdayMinutes).reduce((sum, value) => sum + value, 0) / 5),
+  }
 }
 
 function rowToVersion(row: WorkloadRow): WorkloadVersion {
@@ -234,6 +280,15 @@ export class SupabaseWorkloadService {
     }
   }
 
+  async listEffectiveHistory(collaboratorId: string) {
+    const { data, error } = await this.client().rpc('banco1_get_workload_history', { p_profile_id: collaboratorId })
+    if (error) {
+      if (error.code === 'PGRST202' || /banco1_get_workload_history|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()
+      throw corporateDataError(error, 'Não foi possível carregar o histórico de carga horária.')
+    }
+    return ((data ?? []) as EffectiveWorkloadHistoryRow[]).map(rowToEffectiveHistory)
+  }
+
   async saveVersion(collaboratorId: string, input: WorkloadVersionInput) {
     if (!isIsoDate(input.effectiveFrom) || !validWeekdayMinutes(input.weekdayMinutes)) throw new Error('Informe uma carga horária válida e uma data de vigência válida.')
     const client = this.client()
@@ -293,6 +348,7 @@ export const workloadService = {
   listVersionsForCollaborators: (collaboratorIds: string[]) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersionsForCollaborators(collaboratorIds),
   getCurrent: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getCurrent(collaboratorId, date),
   getEffective: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getEffective(collaboratorId, date),
+  listEffectiveHistory: (collaboratorId: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listEffectiveHistory(collaboratorId),
   createInitial: (collaboratorId: string, dailyMinutes: number, effectiveFrom: string) => localWorkloadService.createInitial(collaboratorId, dailyMinutes, effectiveFrom),
   saveVersion: (collaboratorId: string, input: WorkloadVersionInput) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).saveVersion(collaboratorId, input),
 }

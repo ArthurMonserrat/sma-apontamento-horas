@@ -508,6 +508,74 @@ $$;
 revoke all privileges on function public.banco1_get_balance_summary(uuid, date, date, date[]) from public, anon;
 grant execute on function public.banco1_get_balance_summary(uuid, date, date, date[]) to authenticated;
 
+create or replace function public.banco1_get_workload_history(p_profile_id uuid)
+returns table (
+  id uuid,
+  source text,
+  job_title text,
+  effective_from date,
+  effective_to date,
+  monday_minutes_target integer,
+  tuesday_minutes_target integer,
+  wednesday_minutes_target integer,
+  thursday_minutes_target integer,
+  friday_minutes_target integer,
+  saturday_minutes_target integer,
+  sunday_minutes_target integer
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  caller_role text := private.module_role('BANCO_1');
+begin
+  if auth.uid() is null or not (
+    auth.uid() = p_profile_id
+    or caller_role = 'diretor'
+    or (caller_role = 'supervisor' and private.supervises(p_profile_id, 'BANCO_1'))
+  ) then
+    raise exception 'Você não tem permissão para consultar o histórico de carga.' using errcode = '42501';
+  end if;
+
+  return query
+    select h.id,
+           'JOB_TITLE'::text,
+           h.job_title,
+           h.effective_from,
+           h.effective_to,
+           private.banco1_job_title_minutes(h.job_title),
+           private.banco1_job_title_minutes(h.job_title),
+           private.banco1_job_title_minutes(h.job_title),
+           private.banco1_job_title_minutes(h.job_title),
+           private.banco1_job_title_minutes(h.job_title),
+           0,
+           0
+    from public.banco1_job_title_history as h
+    where h.profile_id = p_profile_id
+    union all
+    select w.id,
+           'SUPERVISOR_EXCEPTION'::text,
+           null::text,
+           w.valid_from,
+           w.valid_to,
+           coalesce(w.monday_minutes_target, w.daily_minutes_target),
+           coalesce(w.tuesday_minutes_target, w.daily_minutes_target),
+           coalesce(w.wednesday_minutes_target, w.daily_minutes_target),
+           coalesce(w.thursday_minutes_target, w.daily_minutes_target),
+           coalesce(w.friday_minutes_target, w.daily_minutes_target),
+           coalesce(w.saturday_minutes_target, 0),
+           coalesce(w.sunday_minutes_target, 0)
+    from public.workloads as w
+    where w.profile_id = p_profile_id
+    order by effective_from asc, source asc;
+end;
+$$;
+
+revoke all privileges on function public.banco1_get_workload_history(uuid) from public, anon;
+grant execute on function public.banco1_get_workload_history(uuid) to authenticated;
+
 comment on table public.banco1_job_title_history is
   'Histórico de cargos do Banco 1. A carga é derivada pelo cargo; registros não são apagados.';
 comment on function public.banco1_get_balance_days(uuid, date, date, date[]) is

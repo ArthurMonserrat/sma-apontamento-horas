@@ -64,6 +64,20 @@ describe('carga horária administrativa', () => {
 })
 
 describe('carga efetiva corporativa', () => {
+  it('lista o histórico combinado de cargo e exceções pela RPC protegida', async () => {
+    const fake = createFakeSupabase()
+    fake.rpcs.set('banco1_get_workload_history', () => ({ data: [{
+      id: 'role-history-1', source: 'JOB_TITLE', job_title: 'Engenheiro', effective_from: '2026-10-13', effective_to: null,
+      monday_minutes_target: 480, tuesday_minutes_target: 480, wednesday_minutes_target: 480, thursday_minutes_target: 480, friday_minutes_target: 480,
+    }], error: null }))
+    const service = new SupabaseWorkloadService(() => fake.client)
+
+    await expect(service.listEffectiveHistory('collaborator-1')).resolves.toMatchObject([
+      expect.objectContaining({ source: 'JOB_TITLE', jobTitle: 'Engenheiro', effectiveFrom: '2026-10-13', dailyMinutes: 480 }),
+    ])
+    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_get_workload_history' })
+  })
+
   it('obtém origem, cargo, minutos e vigência exclusivamente da RPC do banco', async () => {
     const fake = createFakeSupabase()
     fake.rpcs.set('banco1_get_balance_days', () => ({ data: [{

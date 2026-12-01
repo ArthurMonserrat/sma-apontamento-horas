@@ -12,6 +12,16 @@ export interface EffectiveWorkload {
   effectiveFrom: string
 }
 
+export interface EffectiveWorkloadHistory {
+  id: string
+  source: WorkloadSource
+  jobTitle: string | null
+  effectiveFrom: string
+  effectiveTo: string | null
+  weekdayMinutes: WorkloadWeekdayMinutes
+  dailyMinutes: number
+}
+
 export interface WorkloadVersion {
   id: string
   collaboratorId: string

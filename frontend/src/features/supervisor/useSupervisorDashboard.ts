@@ -7,7 +7,7 @@ import type {
 import { workloadService, type WorkloadVersionsByCollaborator } from '../workloads/infrastructure/workloadService'
 
 type SupervisorDashboardState = {
-  collaborators: Array<{ id: string, name: string }>
+  collaborators: Array<{ id: string, name: string, jobTitle?: string | null }>
   entries: SupervisorPendingEntry[]
   summary: SupervisorDashboardSummary
   workloadsByCollaborator: WorkloadVersionsByCollaborator
