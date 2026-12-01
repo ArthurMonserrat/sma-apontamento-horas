@@ -21,7 +21,9 @@ import { workloadService } from '../workloads/infrastructure/workloadService'
 import { calculateDaySummary, calculatePeriodSummary } from '../calendar/domain'
 import type { CalendarEvent, DailySummary, PeriodSummary } from '../calendar/types'
 import { isCorporateSession } from '../session/sessionActor'
-import { DEFAULT_WORK_SCHEDULE } from '../../config/business'
+import { getFirstWorkloadDate } from '../workloads/domain'
+
+const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
 export type HistoryFiltersValue = {
   mode: HistoryPeriodMode
@@ -110,10 +112,10 @@ export function useTimeEntryHistory() {
     setError(null)
     try {
       const [professionalProfile, workloadVersions] = corporate
-        ? [null, [] as Awaited<ReturnType<typeof workloadService.listVersions>>] as const
+        ? [null, await workloadService.listVersions(collaboratorId)] as const
         : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
       if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
-      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate: corporate ? '1900-01-01' : workloadVersions[0]?.effectiveFrom ?? today, today })
+      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate: getFirstWorkloadDate(workloadVersions) ?? today, today })
       const [page, periodEntries, calendarEvents, holidays] = await Promise.all([
         timeEntryService.list({
         collaboratorId,
@@ -129,14 +131,14 @@ export function useTimeEntryHistory() {
         }),
         timeEntryService.listByRange(collaboratorId, period.startDate, period.endDate),
         corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, period.startDate, period.endDate),
-        corporate ? Promise.resolve([] as Awaited<ReturnType<typeof holidayProvider.list>>) : holidayProvider.list(professionalProfile!.location, period.startDate, period.endDate),
+        corporate ? holidayProvider.list(corporateHolidayLocation, period.startDate, period.endDate) : holidayProvider.list(professionalProfile!.location, period.startDate, period.endDate),
       ])
-      const allEvents = corporate ? [] : [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
-      const summary = calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions, defaultWorkdayMinutes: corporate ? DEFAULT_WORK_SCHEDULE.weekdayMinutes : undefined })
+      const allEvents = [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
+      const summary = calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions })
       const enriched = await Promise.all(page.items.map(async (entry) => {
         const entriesOfDay = periodEntries.filter((item) => item.entryDate === entry.entryDate)
         const eventsOfDay = allEvents.filter((event) => event.startDate <= entry.entryDate && event.endDate >= entry.entryDate)
-        const daySummary = calculateDaySummary({ date: entry.entryDate, today, collaboratorId, entries: entriesOfDay, events: eventsOfDay, workloadVersions, defaultWorkdayMinutes: corporate ? DEFAULT_WORK_SCHEDULE.weekdayMinutes : undefined })
+        const daySummary = calculateDaySummary({ date: entry.entryDate, today, collaboratorId, entries: entriesOfDay, events: eventsOfDay, workloadVersions })
         const approval = corporate ? null : await dayApprovalService.getForDate(collaboratorId, entry.entryDate, entriesOfDay.some((item) => item.status === 'ACTIVE'), entry.assignmentSnapshot, isDayApprovalApplicable(daySummary))
         return {
           entry, approval, events: eventsOfDay,

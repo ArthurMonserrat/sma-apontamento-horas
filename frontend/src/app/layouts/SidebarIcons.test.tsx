@@ -48,7 +48,7 @@ describe('ícones das navegações laterais', () => {
   it('mostra ícones semânticos em todas as abas da Supervisão', () => {
     const names = iconNames(renderArea('SUPERVISOR', '/supervisor'))
 
-    expect(names).toEqual(['users', 'history', 'bar-chart', 'user'])
+    expect(names).toEqual(['users', 'history', 'bar-chart', 'calendar-off', 'user'])
   })
 
   it('mostra ícones semânticos em todas as abas da Direção', () => {

@@ -18,7 +18,10 @@ import { resolveCurrentAssignment } from '../profile/currentAssignment'
 import { workloadService } from '../workloads/infrastructure/workloadService'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
-import { DEFAULT_WORK_SCHEDULE } from '../../config/business'
+import { getFirstWorkloadDate } from '../workloads/domain'
+import { balanceSummaryService, type BalanceAggregate } from './infrastructure/balanceSummaryService'
+
+const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
 type DashboardData = {
   monthSummary: PeriodSummary
@@ -43,6 +46,23 @@ function holidaysToEvents(collaboratorId: string, holidays: Awaited<ReturnType<t
     id: holiday.id, collaboratorId, type: 'HOLIDAY', startDate: holiday.date, endDate: holiday.date,
     title: holiday.name, source: holiday.source === 'DEMO' ? 'DEMO' : 'COMPANY', createdAt: `${holiday.date}T12:00:00.000Z`,
   }))
+}
+
+function aggregateToPeriodSummary(aggregate: BalanceAggregate, startDate: string, endDate: string, today: string): PeriodSummary {
+  return {
+    startDate,
+    endDate,
+    expectedMinutes: aggregate.expectedMinutes,
+    workedMinutes: aggregate.workedMinutes,
+    regularMinutes: aggregate.regularMinutes,
+    extraMinutes: aggregate.extraMinutes,
+    missingMinutes: aggregate.missingMinutes,
+    justifiedMinutes: 0,
+    realBalanceMinutes: aggregate.hasWorkload ? aggregate.workedMinutes - aggregate.expectedMinutes : 0,
+    hasFutureDates: endDate > today,
+    days: [],
+    hasWorkload: aggregate.hasWorkload,
+  }
 }
 
 export function buildEmptyCorporateDashboardData({
@@ -129,48 +149,55 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
       const today = getCorporateToday()
       const monthRange = getMonthRange(monthKey)
       const [professionalProfile, workloadVersions] = corporate
-        ? [null, [] as WorkloadVersion[]] as const
+        ? [null, await workloadService.listVersions(collaboratorId)] as const
         : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
       if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
-      const totalStartDate = corporate ? '1900-01-01' : workloadVersions[0]?.effectiveFrom ?? today
-      const [monthEntries, totalEntries, monthEvents, totalEvents, monthHolidays, totalHolidays] = await Promise.all([
+      const firstWorkloadDate = getFirstWorkloadDate(workloadVersions)
+      const totalStartDate = firstWorkloadDate && firstWorkloadDate <= today ? firstWorkloadDate : today
+      const [monthEntries, totalEntries, monthEvents, monthHolidays, totalHolidays] = await Promise.all([
         timeEntryService.listByRange(collaboratorId, monthRange.startDate, monthRange.endDate),
-        timeEntryService.listByRange(collaboratorId, totalStartDate, today),
+        corporate ? Promise.resolve([] as TimeEntry[]) : timeEntryService.listByRange(collaboratorId, totalStartDate, today),
         corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, monthRange.startDate, monthRange.endDate),
-        corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, totalStartDate, today),
-        corporate ? Promise.resolve([] as Awaited<ReturnType<typeof holidayProvider.list>>) : holidayProvider.list(professionalProfile!.location, monthRange.startDate, monthRange.endDate),
-        corporate ? Promise.resolve([] as Awaited<ReturnType<typeof holidayProvider.list>>) : holidayProvider.list(professionalProfile!.location, totalStartDate, today),
+        corporate ? holidayProvider.list(corporateHolidayLocation, monthRange.startDate, monthRange.endDate) : holidayProvider.list(professionalProfile!.location, monthRange.startDate, monthRange.endDate),
+        corporate ? holidayProvider.list(corporateHolidayLocation, totalStartDate, today) : holidayProvider.list(professionalProfile!.location, totalStartDate, today),
       ])
-      const defaultWorkdayMinutes = corporate ? DEFAULT_WORK_SCHEDULE.weekdayMinutes : undefined
-      const monthAllEvents = corporate ? [] : [...monthEvents, ...holidaysToEvents(collaboratorId, monthHolidays)]
-      const totalAllEvents = corporate ? [] : [...totalEvents, ...holidaysToEvents(collaboratorId, totalHolidays)]
+      const monthAllEvents = [...monthEvents, ...holidaysToEvents(collaboratorId, monthHolidays)]
+      const totalAllEvents = holidaysToEvents(collaboratorId, totalHolidays)
       const monthSummary = calculatePeriodSummary({
-        ...monthRange, today, collaboratorId, entries: monthEntries, events: monthAllEvents, workloadVersions, defaultWorkdayMinutes,
+        ...monthRange, today, collaboratorId, entries: monthEntries, events: monthAllEvents, workloadVersions,
       })
-      const totalSummary = calculatePeriodSummary({
-        startDate: totalStartDate, endDate: today, today, collaboratorId, entries: totalEntries, events: totalAllEvents, workloadVersions, defaultWorkdayMinutes,
-      })
+      const totalAggregate = corporate && firstWorkloadDate && firstWorkloadDate <= today
+        ? await balanceSummaryService.get(collaboratorId, totalStartDate, today, totalHolidays.map((holiday) => holiday.date))
+        : null
+      const fallbackTotalEntries = totalAggregate || !corporate
+        ? totalEntries
+        : !firstWorkloadDate || firstWorkloadDate > today
+          ? []
+        : await timeEntryService.listByRange(collaboratorId, totalStartDate, today)
+      const totalSummary = totalAggregate
+        ? aggregateToPeriodSummary(totalAggregate, totalStartDate, today, today)
+        : calculatePeriodSummary({ startDate: totalStartDate, endDate: today, today, collaboratorId, entries: fallbackTotalEntries, events: totalAllEvents, workloadVersions })
       let filteredSummary = monthSummary
       if (periodStart && periodEnd) {
         if (periodStart > periodEnd) throw new Error('A data inicial do intervalo deve ser anterior à data final.')
         const [periodEntries, periodEvents, periodHolidays] = await Promise.all([
           timeEntryService.listByRange(collaboratorId, periodStart, periodEnd),
           corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, periodStart, periodEnd),
-          corporate ? Promise.resolve([] as Awaited<ReturnType<typeof holidayProvider.list>>) : holidayProvider.list(professionalProfile!.location, periodStart, periodEnd),
+          corporate ? holidayProvider.list(corporateHolidayLocation, periodStart, periodEnd) : holidayProvider.list(professionalProfile!.location, periodStart, periodEnd),
         ])
         filteredSummary = calculatePeriodSummary({
           startDate: periodStart, endDate: periodEnd, today, collaboratorId, entries: periodEntries,
-          events: corporate ? [] : [...periodEvents, ...holidaysToEvents(collaboratorId, periodHolidays)], workloadVersions, defaultWorkdayMinutes,
+          events: [...periodEvents, ...holidaysToEvents(collaboratorId, periodHolidays)], workloadVersions,
         })
       }
       const selectedEntries = monthEntries.filter((entry) => entry.entryDate === selectedDate)
       const selectedEvents = monthAllEvents.filter((event) => event.startDate <= selectedDate && event.endDate >= selectedDate)
       const selectedSummary = monthSummary.days.find((day) => day.date === selectedDate) ?? calculateDaySummary({
-        date: selectedDate, today, collaboratorId, entries: selectedEntries, events: selectedEvents, workloadVersions, defaultWorkdayMinutes,
+        date: selectedDate, today, collaboratorId, entries: selectedEntries, events: selectedEvents, workloadVersions,
       })
       const todaySummary = monthKey === today.slice(0, 7)
         ? monthSummary.days.find((day) => day.date === today) ?? selectedSummary
-        : calculateDaySummary({ date: today, today, collaboratorId, entries: totalEntries, events: totalAllEvents, workloadVersions, defaultWorkdayMinutes })
+        : calculateDaySummary({ date: today, today, collaboratorId, entries: monthEntries.filter((entry) => entry.entryDate === today), events: totalAllEvents, workloadVersions })
       const currentAssignment = await resolveCurrentAssignment(collaboratorId)
       const calendarDates = eachIsoDate(monthRange.startDate, monthRange.endDate)
       const approvals = corporate ? [] : (await Promise.all(calendarDates.flatMap((date) => {
@@ -194,7 +221,7 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
           monthSummary, filteredSummary, totalSummary, todaySummary, selectedSummary, calendarDays: monthSummary.days,
           selectedEntries, selectedEvents, selectedApproval: corporate ? null : selectedApproval, approvals,
           assignment: currentAssignment,
-          currentWorkload: corporate ? null : await workloadService.getCurrent(collaboratorId, today),
+          currentWorkload: await workloadService.getCurrent(collaboratorId, today),
           attention: buildAttentionSummary({ today, days: monthSummary.days, approvals }),
         },
         isLoading: false,

@@ -6,7 +6,6 @@ import type { DailySummary } from '../../shared/types/domain'
 import type { TimeEntry } from '../time-entries/types'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
-import { DEFAULT_WORK_SCHEDULE } from '../../config/business'
 
 type DashboardState = {
   entries: TimeEntry[]
@@ -25,7 +24,7 @@ export function useDailyDashboard(date: string) {
     if (!collaboratorId) return
     setState((current) => ({ ...current, isLoading: true, error: null }))
     try {
-      const workloadVersions = corporate ? [] : await workloadService.listVersions(collaboratorId)
+      const workloadVersions = await workloadService.listVersions(collaboratorId)
       const entries = await timeEntryService.listByDate(collaboratorId, date)
       const summary = calculateDaySummary({
         date,
@@ -34,7 +33,6 @@ export function useDailyDashboard(date: string) {
         entries,
         events: [],
         workloadVersions,
-        defaultWorkdayMinutes: corporate ? DEFAULT_WORK_SCHEDULE.weekdayMinutes : undefined,
       })
       setState({ entries, summary, isLoading: false, error: null })
     } catch (error) {
