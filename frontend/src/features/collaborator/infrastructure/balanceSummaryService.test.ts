@@ -10,8 +10,8 @@ describe('saldo acumulado agregado', () => {
     expect(rpc).toHaveBeenCalledWith('banco1_get_balance_summary', expect.objectContaining({ p_profile_id: 'collaborator-1', p_start_date: '2026-11-01', p_end_date: '2026-11-30', p_holiday_dates: ['2026-11-20'] }))
   })
 
-  it('permite fallback enquanto a migration ainda não existe no preview', async () => {
+  it('não calcula localmente quando a RPC ainda não existe', async () => {
     const service = new SupabaseBalanceSummaryService(() => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'function banco1_get_balance_summary does not exist' } }) } as never))
-    await expect(service.get('collaborator-1', '2026-11-01', '2026-11-30')).resolves.toBeNull()
+    await expect(service.get('collaborator-1', '2026-11-01', '2026-11-30')).rejects.toThrow('migration de saldo')
   })
 })

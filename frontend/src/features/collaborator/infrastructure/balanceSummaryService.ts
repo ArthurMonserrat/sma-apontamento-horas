@@ -23,6 +23,10 @@ type BalanceRow = {
   pending_days: number
 }
 
+export function balanceMigrationError() {
+  return new Error('A migration de saldo do Banco 1 ainda não foi aplicada neste ambiente.')
+}
+
 function toAggregate(row: BalanceRow): BalanceAggregate {
   return {
     hasWorkload: Boolean(row.has_workload),
@@ -53,7 +57,7 @@ export class SupabaseBalanceSummaryService {
       p_holiday_dates: holidayDates,
     })
     if (error) {
-      if (error.code === 'PGRST202' || /banco1_get_balance_summary|function .* does not exist/i.test(error.message ?? '')) return null
+      if (error.code === 'PGRST202' || /banco1_get_balance_summary|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()
       throw corporateDataError(error, 'Não foi possível carregar o saldo acumulado.')
     }
     const row = Array.isArray(data) ? data[0] : data

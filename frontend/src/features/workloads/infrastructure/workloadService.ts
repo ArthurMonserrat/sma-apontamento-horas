@@ -5,6 +5,7 @@ import { demoWorkloadVersions } from '../../../demo/fixtures/demoData'
 import { isIsoDate } from '../../../shared/lib/date'
 import { createBrowserStorage, type StorageLike } from '../../../shared/infrastructure/storage/browserStorage'
 import { corporateDataError, getCorporateDataClient, isCorporateDataActive } from '../../corporate/corporateData'
+import { balanceMigrationError } from '../../collaborator/infrastructure/balanceSummaryService'
 
 const WORKLOAD_STORAGE_KEY = 'sma:workloads:v1'
 
@@ -85,6 +86,18 @@ export class LocalWorkloadService {
 
   async getCurrent(collaboratorId: string, date: string) {
     return getWorkloadForDate(await this.listVersions(collaboratorId), date) ?? null
+  }
+
+  async getEffective(collaboratorId: string, date: string) {
+    const version = await this.getCurrent(collaboratorId, date)
+    if (!version) return null
+    return {
+      source: 'SUPERVISOR_EXCEPTION' as const,
+      jobTitle: null,
+      dailyMinutes: version.weekdayMinutes.monday,
+      weekdayMinutes: version.weekdayMinutes,
+      effectiveFrom: version.effectiveFrom,
+    }
   }
 
   async createInitial(collaboratorId: string, dailyMinutes: number, effectiveFrom: string) {
@@ -198,6 +211,29 @@ export class SupabaseWorkloadService {
     return getWorkloadForDate(await this.listVersions(collaboratorId), date) ?? null
   }
 
+  async getEffective(collaboratorId: string, date: string) {
+    const { data, error } = await this.client().rpc('banco1_get_balance_days', {
+      p_profile_id: collaboratorId,
+      p_start_date: date,
+      p_end_date: date,
+      p_holiday_dates: [],
+    })
+    if (error) {
+      if (error.code === 'PGRST202' || /banco1_get_balance_days|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()
+      throw corporateDataError(error, 'Não foi possível carregar a carga horária efetiva.')
+    }
+    const row = Array.isArray(data) ? data[0] : data
+    if (!row || !row.workload_defined) return null
+    const dailyMinutes = Number(row.expected_minutes ?? 0)
+    return {
+      source: row.workload_source === 'SUPERVISOR_EXCEPTION' ? 'SUPERVISOR_EXCEPTION' as const : 'JOB_TITLE' as const,
+      jobTitle: row.job_title ?? null,
+      dailyMinutes,
+      weekdayMinutes: uniformWeekdayMinutes(dailyMinutes),
+      effectiveFrom: row.effective_from,
+    }
+  }
+
   async saveVersion(collaboratorId: string, input: WorkloadVersionInput) {
     if (!isIsoDate(input.effectiveFrom) || !validWeekdayMinutes(input.weekdayMinutes)) throw new Error('Informe uma carga horária válida e uma data de vigência válida.')
     const client = this.client()
@@ -256,6 +292,7 @@ export const workloadService = {
   listVersions: (collaboratorId: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersions(collaboratorId),
   listVersionsForCollaborators: (collaboratorIds: string[]) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).listVersionsForCollaborators(collaboratorIds),
   getCurrent: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getCurrent(collaboratorId, date),
+  getEffective: (collaboratorId: string, date: string) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).getEffective(collaboratorId, date),
   createInitial: (collaboratorId: string, dailyMinutes: number, effectiveFrom: string) => localWorkloadService.createInitial(collaboratorId, dailyMinutes, effectiveFrom),
   saveVersion: (collaboratorId: string, input: WorkloadVersionInput) => (isCorporateDataActive() ? supabaseWorkloadService : localWorkloadService).saveVersion(collaboratorId, input),
 }
