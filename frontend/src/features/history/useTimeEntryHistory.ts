@@ -5,6 +5,7 @@ import { timeEntryService } from '../time-entries'
 import type { DayApproval } from '../approvals/types'
 import { isDayApprovalApplicable } from '../approvals/domain'
 import type { TimeEntry } from '../time-entries/types'
+import type { WorkloadVersion } from '../workloads/types'
 import { getCorporateToday, getMonthKey, isIsoDate } from '../../shared/lib/date'
 import { useSession } from '../session/useSession'
 import {
@@ -23,7 +24,7 @@ import type { CalendarEvent, DailySummary, PeriodSummary } from '../calendar/typ
 import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
 import { balanceDaysService, toDailySummary, type BalanceDay } from '../collaborator/infrastructure/balanceDaysService'
-import { balanceSummaryService, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
+import { balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
 
 const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
@@ -133,7 +134,7 @@ export function useTimeEntryHistory() {
     setError(null)
     try {
       const [professionalProfile, workloadVersions] = corporate
-        ? [null, []] as const
+        ? [null, [] as WorkloadVersion[]] as const
         : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
       if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
       const firstAvailableDate = corporate ? session?.createdAt?.slice(0, 10) ?? today : getFirstWorkloadDate(workloadVersions) ?? today
@@ -160,7 +161,7 @@ export function useTimeEntryHistory() {
       ])
       const allEvents = [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
       const summary = corporate
-        ? summaryFromDatabase(balanceAggregate, balanceDays, period.startDate, period.endDate, today)
+        ? summaryFromDatabase(requireBalanceAggregate(balanceAggregate), balanceDays, period.startDate, period.endDate, today)
         : calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions })
       const enriched = await Promise.all(page.items.map(async (entry) => {
         const entriesOfDay = periodEntries.filter((item) => item.entryDate === entry.entryDate)

@@ -29,6 +29,11 @@ export function balanceMigrationError() {
   return new Error('A migration de saldo do Banco 1 ainda não foi aplicada neste ambiente.')
 }
 
+export function requireBalanceAggregate(aggregate: BalanceAggregate | null): BalanceAggregate {
+  if (!aggregate) throw new Error('O banco não retornou o resumo de saldo do Banco 1.')
+  return aggregate
+}
+
 function toAggregate(row: BalanceRow): BalanceAggregate {
   return {
     hasWorkload: Boolean(row.has_workload),

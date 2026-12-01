@@ -21,7 +21,7 @@ import { workloadService } from '../workloads/infrastructure/workloadService'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
-import { balanceSummaryService, type BalanceAggregate } from './infrastructure/balanceSummaryService'
+import { balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from './infrastructure/balanceSummaryService'
 import { balanceDaysService, toDailySummary, type BalanceDay } from './infrastructure/balanceDaysService'
 
 const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
@@ -152,7 +152,7 @@ async function loadMonthSnapshot({
   ])
   const monthAllEvents = [...monthEvents, ...holidaysToEvents(context.collaboratorId, monthHolidays)]
   const monthSummary = corporate
-    ? balanceDaysToPeriodSummary(monthAggregate, monthDays, monthRange.startDate, monthRange.endDate, context.today)
+    ? balanceDaysToPeriodSummary(requireBalanceAggregate(monthAggregate), monthDays, monthRange.startDate, monthRange.endDate, context.today)
     : calculatePeriodSummary({ ...monthRange, today: context.today, collaboratorId: context.collaboratorId, entries: monthEntries, events: monthAllEvents, workloadVersions: context.workloadVersions })
   const approvals = corporate ? [] : (await Promise.all(eachIsoDate(monthRange.startDate, monthRange.endDate).flatMap((date) => {
     const summary = monthSummary.days.find((day) => day.date === date)

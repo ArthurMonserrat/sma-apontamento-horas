@@ -15,7 +15,10 @@ vi.mock('../calendar/infrastructure/calendarEventService', () => ({ calendarEven
 vi.mock('../calendar/infrastructure/holidayProvider', () => ({ holidayProvider: { list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('./infrastructure/balanceDaysService', () => ({ balanceDaysService: { list: mocks.listBalanceDays }, toDailySummary: vi.fn() }))
 vi.mock('../profile/currentAssignment', () => ({ resolveCurrentAssignment: vi.fn().mockResolvedValue(null) }))
-vi.mock('./infrastructure/balanceSummaryService', () => ({ balanceSummaryService: { get: mocks.getBalanceSummary } }))
+vi.mock('./infrastructure/balanceSummaryService', () => ({
+  balanceSummaryService: { get: mocks.getBalanceSummary },
+  requireBalanceAggregate: (value: unknown) => value,
+}))
 
 import { useCollaboratorDashboard } from './useCollaboratorDashboard'
 
