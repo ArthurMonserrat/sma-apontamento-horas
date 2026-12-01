@@ -36,7 +36,7 @@ export function useSupervisorDashboard(supervisorId: string | undefined) {
         supervisorService.listEntries(),
         supervisorService.getSummary(),
       ])
-      const workloadsByCollaborator = await workloadService.listVersionsForCollaborators(collaborators.map((collaborator) => collaborator.id))
+      const workloadsByCollaborator = await workloadService.listVersionsForCollaborators(collaborators.map((collaborator) => collaborator.id)).catch(() => ({}))
       setData({
         collaborators: Array.isArray(collaborators) ? collaborators : [],
         entries: Array.isArray(entries) ? entries : [],

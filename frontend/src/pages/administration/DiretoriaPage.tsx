@@ -128,7 +128,7 @@ export function DiretoriaPage() {
         setManagerEntries(loadedEntries)
         setManagerSquads(loadedTeams.squads)
         setManagerCollaborators(loadedTeams.collaborators)
-        return workloadService.listVersionsForCollaborators(loadedTeams.collaborators.map((collaborator) => collaborator.id))
+        return workloadService.listVersionsForCollaborators(loadedTeams.collaborators.map((collaborator) => collaborator.id)).catch(() => ({}))
       })
       .then((loadedWorkloads) => {
         if (active && loadedWorkloads) setManagerWorkloads(loadedWorkloads)
