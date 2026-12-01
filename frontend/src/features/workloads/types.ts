@@ -2,6 +2,16 @@ export type WorkloadWeekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 
 
 export type WorkloadWeekdayMinutes = Record<WorkloadWeekday, number>
 
+export type WorkloadSource = 'JOB_TITLE' | 'SUPERVISOR_EXCEPTION'
+
+export interface EffectiveWorkload {
+  source: WorkloadSource
+  jobTitle: string | null
+  dailyMinutes: number
+  weekdayMinutes: WorkloadWeekdayMinutes
+  effectiveFrom: string
+}
+
 export interface WorkloadVersion {
   id: string
   collaboratorId: string
