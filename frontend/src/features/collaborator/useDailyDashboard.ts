@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { timeEntryService } from '../time-entries'
 import { workloadService } from '../workloads/infrastructure/workloadService'
 import { calculateDaySummary } from '../calendar/domain'
+import { balanceDaysService, toDailySummary } from './infrastructure/balanceDaysService'
 import type { DailySummary } from '../../shared/types/domain'
 import type { TimeEntry } from '../time-entries/types'
 import { useSession } from '../session/useSession'
@@ -24,16 +25,26 @@ export function useDailyDashboard(date: string) {
     if (!collaboratorId) return
     setState((current) => ({ ...current, isLoading: true, error: null }))
     try {
-      const workloadVersions = await workloadService.listVersions(collaboratorId)
       const entries = await timeEntryService.listByDate(collaboratorId, date)
-      const summary = calculateDaySummary({
-        date,
-        today: date,
-        collaboratorId,
-        entries,
-        events: [],
-        workloadVersions,
-      })
+      const summary = corporate
+        ? toDailySummary((await balanceDaysService.list(collaboratorId, date, date))[0] ?? {
+          date,
+          workloadDefined: false,
+          workloadSource: null,
+          jobTitle: null,
+          effectiveFrom: null,
+          expectedMinutes: 0,
+          workedMinutes: 0,
+          regularMinutes: 0,
+          extraMinutes: 0,
+          missingMinutes: 0,
+          balanceMinutes: 0,
+          isFuture: false,
+          isHoliday: false,
+          absenceType: null,
+          pending: false,
+        })
+        : calculateDaySummary({ date, today: date, collaboratorId, entries, events: [], workloadVersions: await workloadService.listVersions(collaboratorId) })
       setState({ entries, summary, isLoading: false, error: null })
     } catch (error) {
       console.error('Falha ao carregar o resumo diário.', error)

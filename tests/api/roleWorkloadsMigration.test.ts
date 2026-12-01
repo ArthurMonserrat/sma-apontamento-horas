@@ -16,6 +16,7 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     expect(sql).toContain('create table if not exists public.banco1_job_title_history')
     expect(sql).toContain('if not exists (')
     expect(sql).toContain('drop trigger if exists')
+    expect(sql).toContain('drop function if exists public.banco1_get_balance_summary')
   })
 
   it('cria o snapshot inicial a partir de profiles.created_at sem alterar tabelas existentes', () => {

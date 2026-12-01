@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { corporateDataError, getCorporateDataClient } from '../../corporate/corporateData'
 import { balanceMigrationError } from './balanceSummaryService'
+import type { DailySummary, CalendarVisualState } from '../../calendar/types'
 
 export type BalanceDay = {
   date: string
@@ -59,6 +60,35 @@ export function toBalanceDay(row: BalanceDayRow): BalanceDay {
     isHoliday: Boolean(row.is_holiday),
     absenceType: row.absence_type,
     pending: Boolean(row.pending),
+  }
+}
+
+function visualState(day: BalanceDay): CalendarVisualState {
+  if (day.isHoliday) return 'HOLIDAY'
+  if (day.absenceType) return /atestado|m[eé]dico|afastamento/i.test(day.absenceType) ? 'MEDICAL_LEAVE' : 'VACATION'
+  if (!day.workloadDefined) return 'NO_WORKLOAD'
+  if (day.expectedMinutes === 0 && day.workedMinutes === 0) return 'NO_SCHEDULE'
+  if (day.workedMinutes === 0) return 'NO_ENTRY'
+  if (day.workedMinutes < day.expectedMinutes) return 'INCOMPLETE'
+  if (day.workedMinutes === day.expectedMinutes) return 'COMPLETE'
+  return 'EXCEEDED'
+}
+
+export function toDailySummary(day: BalanceDay): DailySummary {
+  return {
+    date: day.date,
+    baseExpectedMinutes: day.expectedMinutes,
+    expectedMinutes: day.expectedMinutes,
+    justifiedMinutes: 0,
+    workedMinutes: day.workedMinutes,
+    regularMinutes: day.regularMinutes,
+    extraMinutes: day.extraMinutes,
+    missingMinutes: day.missingMinutes,
+    balanceMinutes: day.balanceMinutes,
+    isFuture: day.isFuture,
+    hasIntegralEventConflict: false,
+    visualState: visualState(day),
+    workloadDefined: day.workloadDefined,
   }
 }
 

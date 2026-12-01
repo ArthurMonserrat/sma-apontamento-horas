@@ -111,6 +111,7 @@ export function calculatePeriodSummary(input: PeriodSummaryInput): PeriodSummary
     hasFutureDates: compareIsoDates(input.endDate, input.today) > 0,
     days,
     hasWorkload: days.some((day) => day.workloadDefined),
+    pendingDays: days.filter((day) => day.date < input.today && day.workloadDefined !== false && day.expectedMinutes > 0 && day.workedMinutes === 0 && day.visualState === 'NO_ENTRY').length,
   })
 }
 

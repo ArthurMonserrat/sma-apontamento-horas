@@ -9,6 +9,7 @@ export type BalanceAggregate = {
   regularMinutes: number
   extraMinutes: number
   missingMinutes: number
+  balanceMinutes: number
   pendingDays: number
 }
 
@@ -36,6 +37,7 @@ function toAggregate(row: BalanceRow): BalanceAggregate {
     regularMinutes: Number(row.regular_minutes ?? 0),
     extraMinutes: Number(row.extra_minutes ?? 0),
     missingMinutes: Number(row.missing_minutes ?? 0),
+    balanceMinutes: Number(row.balance_minutes ?? 0),
     pendingDays: Number(row.pending_days ?? 0),
   }
 }

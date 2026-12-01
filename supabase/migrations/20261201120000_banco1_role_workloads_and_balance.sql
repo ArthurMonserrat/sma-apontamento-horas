@@ -432,7 +432,11 @@ $$;
 revoke all privileges on function public.banco1_get_balance_days(uuid, date, date, date[]) from public, anon;
 grant execute on function public.banco1_get_balance_days(uuid, date, date, date[]) to authenticated;
 
-create or replace function public.banco1_get_balance_summary(
+-- A versão anterior da RPC tinha oito colunas de retorno. Derrubar somente a
+-- função permite acrescentar o saldo já agregado sem tocar em tabelas existentes.
+drop function if exists public.banco1_get_balance_summary(uuid, date, date, date[]);
+
+create function public.banco1_get_balance_summary(
   p_profile_id uuid,
   p_start_date date,
   p_end_date date,
@@ -446,6 +450,7 @@ returns table (
   regular_minutes bigint,
   extra_minutes bigint,
   missing_minutes bigint,
+  balance_minutes bigint,
   pending_days bigint
 )
 language plpgsql
@@ -493,6 +498,7 @@ begin
            coalesce(sum(d.regular_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
            coalesce(sum(d.extra_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
            coalesce(sum(d.missing_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
+           coalesce(sum(d.balance_minutes) filter (where d.entry_date < private.banco1_today()), 0)::bigint,
            coalesce(count(*) filter (where d.pending), 0)::bigint
     from days as d
     cross join first_effective as f;

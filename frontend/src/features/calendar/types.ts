@@ -69,4 +69,5 @@ export interface PeriodSummary {
   hasFutureDates: boolean
   days: DailySummary[]
   hasWorkload?: boolean
+  pendingDays?: number
 }
