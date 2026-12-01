@@ -38,8 +38,9 @@ export function TimeEntryHistory() {
       <HistoryFilters value={history.draftFilters} onChange={history.setDraftFilters} onApply={history.applyFilters} />
       {history.feedback && <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">{history.feedback}</p>}
       {history.error && <div role="alert" className="ui-alert-danger rounded-xl p-4 text-sm"><p>{history.error}</p><button type="button" onClick={() => void history.reload()} className="mt-2 font-bold underline">Tentar novamente</button></div>}
-      {history.isLoading && <p aria-live="polite" className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted">Carregando histórico…</p>}
-      {!history.isLoading && history.periodSummary && <HistoryPeriodSummary summary={history.periodSummary} events={history.periodEvents} />}
+      {history.isLoading && history.rows.length === 0 && !history.periodSummary && <p aria-live="polite" className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted">Carregando histórico…</p>}
+      {history.isLoading && (history.rows.length > 0 || history.periodSummary) && <p aria-live="polite" className="text-sm ui-text-muted">Atualizando histórico…</p>}
+      {history.periodSummary && <HistoryPeriodSummary summary={history.periodSummary} events={history.periodEvents} />}
       {!history.isLoading && !history.error && history.rows.length === 0 && <div className="rounded-2xl border border-dashed ui-border ui-surface p-10 text-center"><p className="font-bold ui-heading">Nenhum apontamento encontrado.</p><p className="mt-2 text-sm ui-text-subtle">Ajuste os filtros ou registre um novo apontamento.</p></div>}
       {!history.isLoading && history.rows.length > 0 && (
         <div className="space-y-4">

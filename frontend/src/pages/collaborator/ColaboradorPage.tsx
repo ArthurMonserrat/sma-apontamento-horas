@@ -75,6 +75,7 @@ export function ColaboradorPage() {
     >
       <div className="space-y-6">
         {dashboard.isLoading && <p className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted" aria-live="polite">Carregando visão geral…</p>}
+        {dashboard.isRefreshing && !dashboard.isLoading && <p className="text-sm ui-text-muted" aria-live="polite">Atualizando o mês…</p>}
         {dashboard.error && <div role="alert" className="ui-alert-danger rounded-2xl p-5"><p>{dashboard.error}</p><button type="button" onClick={() => void dashboard.reload()} className="mt-3 font-bold underline">Tentar novamente</button></div>}
         {rangeError && <p role="alert" className="ui-alert-danger rounded-xl p-4 text-sm font-semibold">{rangeError}</p>}
         {dashboard.data && !dashboard.isLoading && (

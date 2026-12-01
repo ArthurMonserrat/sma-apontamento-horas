@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { dayApprovalService } from '../approvals'
 import { timeEntryService } from '../time-entries'
@@ -98,6 +98,7 @@ export function useTimeEntryHistory() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const hasLoadedData = useRef(false)
 
   const load = useCallback(async () => {
     if (!collaboratorId) {
@@ -151,10 +152,13 @@ export function useTimeEntryHistory() {
       setTotal(page.total)
       setPeriodSummary(summary)
       setPeriodEvents(allEvents)
+      hasLoadedData.current = true
     } catch (loadError) {
-      setRows([])
-      setPeriodSummary(null)
-      setPeriodEvents([])
+      if (!hasLoadedData.current) {
+        setRows([])
+        setPeriodSummary(null)
+        setPeriodEvents([])
+      }
       setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar o histórico.')
     } finally {
       setIsLoading(false)
