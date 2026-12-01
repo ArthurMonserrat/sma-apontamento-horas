@@ -18,6 +18,7 @@ import { ManagerCalendar } from '../../features/calendar/ManagerCalendar'
 import { formatMinutes } from '../../features/time-entries/domain'
 import { useTour } from '../../app/providers/tourContext'
 import { workloadService, type WorkloadVersionsByCollaborator } from '../../features/workloads/infrastructure/workloadService'
+import { OrganizationManagementPanel } from '../../features/organization/OrganizationManagementPanel'
 
 type DiretoriaEntry = {
   id: string
@@ -200,6 +201,8 @@ export function DiretoriaPage() {
             </section>
 
             <EscalatedApprovals entries={escalatedEntries} directorId={session?.id ?? 'diretoria'} onApproved={() => { void diretoriaService.listEscalatedEntries().then(setEscalatedEntries) }} />
+
+            {corporate && <OrganizationManagementPanel />}
 
             <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm" aria-labelledby="project-allocation-title">
               <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

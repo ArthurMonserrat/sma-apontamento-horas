@@ -68,13 +68,18 @@ create index if not exists banco1_job_title_history_profile_effective_idx
   on public.banco1_job_title_history (profile_id, effective_from desc);
 
 -- Snapshot permitido da situação atual: a tabela nova é o histórico, e as tabelas
--- existentes permanecem intactas.
+-- existentes permanecem intactas. Perfis sem apontamento válido ainda não têm
+-- data de início de saldo; por isso entram no histórico somente quando essa
+-- data puder ser derivada do primeiro apontamento válido.
 insert into public.banco1_job_title_history (profile_id, job_title, effective_from)
 select p.id,
        p.job_title,
-       (p.created_at at time zone 'America/Sao_Paulo')::date
+       min(e.entry_date)::date
 from public.profiles as p
-where p.created_at is not null
+join public.banco1_time_entries as e
+  on e.collaborator_id = p.id
+ and e.status not in ('CANCELLED', 'REJECTED')
+group by p.id, p.job_title
 on conflict (profile_id, effective_from) do nothing;
 
 create or replace function private.banco1_job_title_minutes(job_title text)
@@ -111,6 +116,21 @@ comment on function private.banco1_job_title_minutes(text) is
 
 revoke all privileges on function private.banco1_job_title_minutes(text) from public, anon, authenticated;
 
+create or replace function private.banco1_first_valid_entry_date(target_profile_id uuid)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select min(e.entry_date)::date
+  from public.banco1_time_entries as e
+  where e.collaborator_id = target_profile_id
+    and e.status not in ('CANCELLED', 'REJECTED');
+$$;
+
+revoke all privileges on function private.banco1_first_valid_entry_date(uuid) from public, anon, authenticated;
+
 create or replace function private.banco1_sync_job_title_history()
 returns trigger
 language plpgsql
@@ -121,33 +141,37 @@ declare
   effective_date date;
   same_day_id uuid;
 begin
-  if tg_op = 'INSERT' then
-    effective_date := coalesce((new.created_at at time zone 'America/Sao_Paulo')::date, private.banco1_today());
-  elsif new.job_title is not distinct from old.job_title then
-    return new;
-  else
-    effective_date := private.banco1_today();
-  end if;
+  begin
+    if tg_op = 'INSERT' then
+      effective_date := coalesce((new.created_at at time zone 'America/Sao_Paulo')::date, private.banco1_today());
+    elsif new.job_title is not distinct from old.job_title then
+      return new;
+    else
+      effective_date := private.banco1_today();
+    end if;
 
-  select h.id into same_day_id
-  from public.banco1_job_title_history as h
-  where h.profile_id = new.id and h.effective_from = effective_date
-  limit 1;
+    select h.id into same_day_id
+    from public.banco1_job_title_history as h
+    where h.profile_id = new.id and h.effective_from = effective_date
+    limit 1;
 
-  update public.banco1_job_title_history
-  set effective_to = effective_date - 1
-  where profile_id = new.id
-    and effective_from < effective_date
-    and effective_to is null;
-
-  if same_day_id is not null then
     update public.banco1_job_title_history
-    set job_title = new.job_title, created_at = now(), effective_to = null
-    where id = same_day_id;
-  else
-    insert into public.banco1_job_title_history (profile_id, job_title, effective_from)
-    values (new.id, new.job_title, effective_date);
-  end if;
+    set effective_to = effective_date - 1
+    where profile_id = new.id
+      and effective_from < effective_date
+      and effective_to is null;
+
+    if same_day_id is not null then
+      update public.banco1_job_title_history
+      set job_title = new.job_title, created_at = now(), effective_to = null
+      where id = same_day_id;
+    else
+      insert into public.banco1_job_title_history (profile_id, job_title, effective_from)
+      values (new.id, new.job_title, effective_date);
+    end if;
+  exception when others then
+    raise warning 'banco1_job_title_history_sync suppressed error %: %', sqlstate, sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -161,7 +185,23 @@ for each row execute function private.banco1_sync_job_title_history();
 
 alter table public.banco1_job_title_history enable row level security;
 revoke all privileges on table public.banco1_job_title_history from public, anon, authenticated;
+grant select on table public.banco1_job_title_history to authenticated;
 grant all privileges on table public.banco1_job_title_history to service_role;
+
+drop policy if exists banco1_job_title_history_select_own on public.banco1_job_title_history;
+create policy banco1_job_title_history_select_own on public.banco1_job_title_history
+for select to authenticated
+using (profile_id = auth.uid());
+
+drop policy if exists banco1_job_title_history_select_supervisor on public.banco1_job_title_history;
+create policy banco1_job_title_history_select_supervisor on public.banco1_job_title_history
+for select to authenticated
+using (private.module_role('BANCO_1') = 'supervisor' and private.supervises(profile_id, 'BANCO_1'));
+
+drop policy if exists banco1_job_title_history_select_director on public.banco1_job_title_history;
+create policy banco1_job_title_history_select_director on public.banco1_job_title_history
+for select to authenticated
+using (private.module_role('BANCO_1') = 'diretor');
 
 -- Workloads existentes são exceções individuais. Recriar somente as políticas
 -- dessa tabela mantém o escopo: colaborador lê o próprio, gestão lê/escreve a equipe.
@@ -216,17 +256,11 @@ stable
 security definer
 set search_path = ''
 as $$
-  with profile_start as (
-    select (p.created_at at time zone 'America/Sao_Paulo')::date as created_date
-    from public.profiles as p
-    where p.id = target_profile_id
-  ),
-  exception_version as (
+  with exception_version as (
     select w.*
     from public.workloads as w
-    cross join profile_start as ps
     where w.profile_id = target_profile_id
-      and target_date >= greatest(w.valid_from, ps.created_date)
+      and target_date >= w.valid_from
       and (w.valid_to is null or target_date <= w.valid_to)
     order by w.valid_from desc
     limit 1
@@ -234,9 +268,8 @@ as $$
   role_version as (
     select h.*
     from public.banco1_job_title_history as h
-    cross join profile_start as ps
     where h.profile_id = target_profile_id
-      and target_date >= greatest(h.effective_from, ps.created_date)
+      and target_date >= h.effective_from
       and (h.effective_to is null or target_date <= h.effective_to)
     order by h.effective_from desc
     limit 1
@@ -244,7 +277,7 @@ as $$
   select true,
          'SUPERVISOR_EXCEPTION',
          null::text,
-         greatest(e.valid_from, ps.created_date),
+         e.valid_from,
          case extract(isodow from target_date)
            when 1 then coalesce(e.monday_minutes_target, e.daily_minutes_target)
            when 2 then coalesce(e.tuesday_minutes_target, e.daily_minutes_target)
@@ -254,12 +287,11 @@ as $$
            else 0
          end::integer
   from exception_version as e
-  cross join profile_start as ps
   union all
   select (private.banco1_job_title_minutes(r.job_title) is not null),
          'JOB_TITLE',
          r.job_title,
-         greatest(r.effective_from, ps.created_date),
+         r.effective_from,
          case extract(isodow from target_date)
            when 1 then private.banco1_job_title_minutes(r.job_title)
            when 2 then private.banco1_job_title_minutes(r.job_title)
@@ -269,7 +301,6 @@ as $$
            else 0
          end::integer
   from role_version as r
-  cross join profile_start as ps
   where not exists (select 1 from exception_version)
   limit 1;
 $$;
@@ -304,7 +335,10 @@ stable
 security definer
 set search_path = ''
 as $$
-  with days as (
+  with balance_start as (
+    select private.banco1_first_valid_entry_date(target_profile_id) as first_valid_entry_date
+  ),
+  days as (
     select generated::date as entry_date
     from generate_series(start_date, end_date, interval '1 day') as generated
   ),
@@ -338,7 +372,9 @@ as $$
   ),
   raw as (
     select s.entry_date,
-           s.workload_defined,
+           (coalesce(s.workload_defined, false)
+            and bs.first_valid_entry_date is not null
+            and s.entry_date >= bs.first_valid_entry_date) as workload_defined,
            s.workload_source,
            s.job_title,
            s.effective_from,
@@ -349,11 +385,17 @@ as $$
              when s.entry_date = any(coalesce(holiday_dates, '{}'::date[])) then 0
              when a.absence_type is not null then 0
              when extract(isodow from s.entry_date) > 5 then 0
-             when coalesce(s.workload_defined, false) then s.scheduled_minutes
+             when coalesce(s.workload_defined, false)
+                  and bs.first_valid_entry_date is not null
+                  and s.entry_date >= bs.first_valid_entry_date then s.scheduled_minutes
              else 0
            end::bigint as expected_minutes,
-           case when s.entry_date > private.banco1_today() then 0 else coalesce(e.worked_minutes, 0) end::bigint as worked_minutes
+           case when s.entry_date > private.banco1_today()
+                     or bs.first_valid_entry_date is null
+                     or s.entry_date < bs.first_valid_entry_date
+                then 0 else coalesce(e.worked_minutes, 0) end::bigint as worked_minutes
     from schedules as s
+    cross join balance_start as bs
     join absences as a on a.entry_date = s.entry_date
     left join entries as e on e.entry_date = s.entry_date
   )
@@ -432,9 +474,27 @@ $$;
 revoke all privileges on function public.banco1_get_balance_days(uuid, date, date, date[]) from public, anon;
 grant execute on function public.banco1_get_balance_days(uuid, date, date, date[]) to authenticated;
 
--- A versão anterior da RPC tinha oito colunas de retorno. Derrubar somente a
--- função permite acrescentar o saldo já agregado sem tocar em tabelas existentes.
-drop function if exists public.banco1_get_balance_summary(uuid, date, date, date[]);
+-- Remova todas as assinaturas que existirem no banco, inclusive versões antigas
+-- com a mesma quantidade de argumentos e retorno incompatível.
+do $$
+declare
+  function_record record;
+begin
+  for function_record in
+    select p.oid, pg_get_function_identity_arguments(p.oid) as identity_args
+    from pg_proc as p
+    join pg_namespace as n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'banco1_get_balance_summary'
+      and p.prokind = 'f'
+  loop
+    execute format(
+      'drop function if exists public.banco1_get_balance_summary(%s)',
+      function_record.identity_args
+    );
+  end loop;
+end;
+$$;
 
 create function public.banco1_get_balance_summary(
   p_profile_id uuid,
@@ -477,29 +537,17 @@ begin
       from private.banco1_balance_days(p_profile_id, p_start_date, p_end_date, p_holiday_dates)
     ),
     first_effective as (
-      select min(effective_from)::date as first_effective_date
-      from (
-        select greatest(h.effective_from, (p.created_at at time zone 'America/Sao_Paulo')::date) as effective_from
-        from public.banco1_job_title_history as h
-        join public.profiles as p on p.id = h.profile_id
-        where h.profile_id = p_profile_id
-          and private.banco1_job_title_minutes(h.job_title) is not null
-        union all
-        select greatest(w.valid_from, (p.created_at at time zone 'America/Sao_Paulo')::date) as effective_from
-        from public.workloads as w
-        join public.profiles as p on p.id = w.profile_id
-        where w.profile_id = p_profile_id
-      ) as effective_versions
+      select private.banco1_first_valid_entry_date(p_profile_id) as first_effective_date
     )
     select coalesce(bool_or(d.workload_defined), false),
            f.first_effective_date,
-           coalesce(sum(d.expected_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.worked_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.regular_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.extra_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.missing_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(sum(d.balance_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today()), 0)::bigint,
-           coalesce(count(*) filter (where d.workload_defined and d.pending), 0)::bigint
+           coalesce(sum(d.expected_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(sum(d.worked_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(sum(d.regular_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(sum(d.extra_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(sum(d.missing_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(sum(d.balance_minutes) filter (where d.workload_defined and d.entry_date < private.banco1_today() and d.entry_date >= f.first_effective_date), 0)::bigint,
+           coalesce(count(*) filter (where d.workload_defined and d.pending and d.entry_date >= f.first_effective_date), 0)::bigint
     from days as d
     cross join first_effective as f;
 end;

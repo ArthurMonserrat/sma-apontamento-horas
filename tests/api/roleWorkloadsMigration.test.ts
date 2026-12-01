@@ -19,9 +19,10 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     expect(sql).toContain('drop function if exists public.banco1_get_balance_summary')
   })
 
-  it('cria o snapshot inicial a partir de profiles.created_at sem alterar tabelas existentes', () => {
+  it('cria o snapshot inicial a partir do primeiro apontamento válido sem alterar tabelas existentes', () => {
     const sql = readMigration()
-    expect(sql).toMatch(/insert into public\.banco1_job_title_history[\s\S]*from public\.profiles[\s\S]*created_at/)
+    expect(sql).toMatch(/insert into public\.banco1_job_title_history[\s\S]*from public\.profiles[\s\S]*min\(e\.entry_date\)::date/)
+    expect(sql).toContain("e.status not in ('cancelled', 'rejected')")
     expect(sql).toContain('on conflict (profile_id, effective_from) do nothing')
     expect(sql).not.toMatch(/\bdelete\s+from\s+public\.(profiles|workloads|banco1_time_entries)/)
     expect(sql).not.toMatch(/\bupdate\s+public\.(profiles|workloads|banco1_time_entries)/)
@@ -53,7 +54,7 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     const sql = readMigration()
     expect(sql).toContain("e.status not in ('cancelled', 'rejected')")
     expect(sql).toMatch(/entry_date < private\.banco1_today\(\)/)
-    expect(sql).toMatch(/sum\(d\.worked_minutes\) filter \(where d\.workload_defined and d\.entry_date < private\.banco1_today\(\)\)/)
+    expect(sql).toMatch(/sum\(d\.worked_minutes\) filter \(where d\.workload_defined and d\.entry_date < private\.banco1_today\(\)[\s\S]*d\.entry_date >= f\.first_effective_date\)/)
     expect(sql).toMatch(/banco1_time_off_requests[\s\S]*status = 'approved'/)
     expect(sql).toMatch(/extract\(isodow from/)
     expect(sql).toMatch(/holiday_dates/)

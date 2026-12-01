@@ -7,7 +7,7 @@ Fazer o Banco 1 calcular saldo, débitos, extras e dias pendentes com uma única
 ## Evidências atuais
 
 - A `main` de produção está no merge `3bddb322534b0cbc52ec468cc5147bc1270dfc75`.
-- `public.profiles.created_at` está preenchido para os 16 perfis; será a data de início do saldo porque é criada no provisionamento JIT do primeiro login.
+- O snapshot inicial do cargo usa o primeiro apontamento válido, com status diferente de `CANCELLED` e `REJECTED`; `public.profiles.created_at` não participa do início do saldo.
 - Cargos atuais: 3 `Engenheiro`, 1 `Desenhista`, 2 `Estagiário` e 10 nulos. Não há atualmente `Estagiária`, `Estágio` ou `Estagiário 4h`.
 - `public.workloads` existe, tem zero registros e já possui colunas de minutos por dia da semana da migration anterior.
 - `public.banco1_time_off_requests` existe, mas está sem registros.
@@ -17,9 +17,9 @@ Fazer o Banco 1 calcular saldo, débitos, extras e dias pendentes com uma única
 
 1. **Fonte numérica:** uma função SQL privada de jornada efetiva e duas RPCs públicas — uma para dias do calendário e outra para o resumo agregado — serão a fonte dos números. O frontend apenas transforma as linhas retornadas em componentes.
 2. **Mapeamento cargo → carga:** cargo vazio/nulo não possui carga; textos normalizados de estagiário com `4h`, `4 horas` ou equivalente recebem 240 minutos; textos de estagiário sem 4h, incluindo formas femininas e sem acento, recebem 360; qualquer outro cargo preenchido recebe 480.
-3. **Histórico de cargos:** criar `public.banco1_job_title_history`, sem expor acesso direto ao cliente. A migration insere o cargo atual de cada perfil com início em `profiles.created_at::date`. Triggers de inserção/alteração de perfil mantêm novas vigências sem apagar histórico.
+3. **Histórico de cargos:** criar `public.banco1_job_title_history`, sem expor acesso direto ao cliente. A migration insere o cargo atual de cada perfil com início no primeiro apontamento válido; perfis sem apontamento entram quando houver uma mudança de cargo. Triggers de inserção/alteração de perfil mantêm novas vigências sem apagar histórico.
 4. **Exceções:** `public.workloads` continua sendo a tabela de exceções individuais. Uma exceção vigente prevalece sobre o cargo; a carga de exceção usa os minutos semanais já suportados pela tabela, com sábado e domingo sempre zero. O colaborador lê apenas suas linhas; supervisor lê/gerencia membros supervisionados; diretoria lê/gerencia todos.
-5. **Saldo:** o intervalo começa na primeira vigência efetiva do colaborador, nunca antes de `profiles.created_at`; o dia atual não entra no acumulado nem em dias pendentes. O cartão do dia usa o resultado diário do banco.
+5. **Saldo:** o intervalo do saldo começa no primeiro apontamento válido; o dia atual não entra no acumulado nem em dias pendentes. O cartão do dia usa o resultado diário do banco.
 6. **Ausências:** solicitações `APPROVED` de `banco1_time_off_requests` neutralizam a carga nos dias do intervalo. `REJECTED` e `CANCELLED` não neutralizam nem contam como jornada.
 7. **Apontamentos:** somente status diferentes de `CANCELLED` e `REJECTED` entram como horas trabalhadas. Fins de semana e feriados têm carga esperada zero, não bloqueiam gravação e horas apontadas neles aparecem como extras.
 8. **Feriados:** a lista de datas continuará sendo fornecida pelo provider de feriados existente ao chamar a RPC; a soma e toda classificação numérica permanecem no PostgreSQL. A integração oficial de feriados não faz parte deste escopo.

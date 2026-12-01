@@ -25,6 +25,8 @@ import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
 import { balanceDaysService, toDailySummary, type BalanceDay } from '../collaborator/infrastructure/balanceDaysService'
 import { balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
+import { getCorporateDataClient } from '../corporate/corporateData'
+import { listMyActivityCatalog } from '../time-entries/infrastructure/activityCatalog'
 
 const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
@@ -119,7 +121,17 @@ export function useTimeEntryHistory() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [activityOptions, setActivityOptions] = useState<Array<{ id: string; name: string; groupName: string }>>([])
   const hasLoadedData = useRef(false)
+
+  useEffect(() => {
+    if (!corporate) { setActivityOptions([]); return }
+    const client = getCorporateDataClient()
+    if (!client) return
+    void listMyActivityCatalog(client)
+      .then((catalog) => setActivityOptions(catalog.items.map((item) => ({ id: item.id, name: item.name, groupName: item.groupName }))))
+      .catch(() => setActivityOptions([]))
+  }, [corporate])
 
   const load = useCallback(async () => {
     if (!collaboratorId) {
@@ -234,7 +246,7 @@ export function useTimeEntryHistory() {
 
   return {
     draftFilters, setDraftFilters, applyFilters, rows, total, isLoading, error, feedback, isCorporate: corporate,
-    periodSummary, periodEvents,
+    periodSummary, periodEvents, activityOptions,
     nextCursor, hasPreviousPage: cursorHistory.length > 0, nextPage, previousPage, cancel, completeCorrection, reload: load,
   }
 }

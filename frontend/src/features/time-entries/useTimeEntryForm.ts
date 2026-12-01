@@ -13,6 +13,7 @@ import { offlineQueueService } from '../offline/infrastructure/offlineQueueServi
 import type { ParsedRdoDay } from '../rdo/rdoParser'
 import { getCorporateDataClient } from '../corporate/corporateData'
 import { listProjectCatalog, type ProjectCatalogItem } from './infrastructure/projectCatalog'
+import { listMyActivityCatalog, type ActivityCatalogItem } from './infrastructure/activityCatalog'
 
 export type TimeEntryFormValues = {
   startDate: string
@@ -81,6 +82,10 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
   const [reuseLastEntryMessage, setReuseLastEntryMessage] = useState<string | null>(null)
   const [projectCatalog, setProjectCatalog] = useState<ProjectCatalogItem[] | undefined>()
   const [projectLoadError, setProjectLoadError] = useState<string | null>(null)
+  const [activityCatalog, setActivityCatalog] = useState<ActivityCatalogItem[] | undefined>()
+  const [activityDepartmentDefined, setActivityDepartmentDefined] = useState(true)
+  const [activityDepartmentName, setActivityDepartmentName] = useState<string | null>(null)
+  const [activityLoadError, setActivityLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!collaboratorId) return
@@ -88,10 +93,20 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     if (!client) return
     let active = true
     setProjectCatalog([])
+    setActivityCatalog([])
     listProjectCatalog(client).then((projects) => {
       if (active) { setProjectCatalog(projects); setProjectLoadError(null) }
     }).catch(() => {
       if (active) setProjectLoadError('Não foi possível carregar os projetos. Tente novamente.')
+    })
+    listMyActivityCatalog(client).then((catalog) => {
+      if (!active) return
+      setActivityCatalog(catalog.items)
+      setActivityDepartmentDefined(catalog.departmentDefined)
+      setActivityDepartmentName(catalog.departmentName)
+      setActivityLoadError(null)
+    }).catch(() => {
+      if (active) setActivityLoadError('Não foi possível carregar a lista. Você ainda pode informar a atividade manualmente.')
     })
     return () => { active = false }
   }, [collaboratorId])
@@ -327,6 +342,10 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     projectCatalog,
     projectCodes,
     projectLoadError,
+    activityCatalog,
+    activityDepartmentDefined,
+    activityDepartmentName,
+    activityLoadError,
     setField,
     reuseLastEntry,
     submit,
