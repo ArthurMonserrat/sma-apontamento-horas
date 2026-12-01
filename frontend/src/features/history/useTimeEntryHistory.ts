@@ -22,6 +22,8 @@ import { calculateDaySummary, calculatePeriodSummary } from '../calendar/domain'
 import type { CalendarEvent, DailySummary, PeriodSummary } from '../calendar/types'
 import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
+import { balanceDaysService, toDailySummary, type BalanceDay } from '../collaborator/infrastructure/balanceDaysService'
+import { balanceSummaryService, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
 
 const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
@@ -80,6 +82,24 @@ function holidaysToEvents(collaboratorId: string, holidays: Awaited<ReturnType<t
   }))
 }
 
+export function summaryFromDatabase(aggregate: BalanceAggregate, days: BalanceDay[], startDate: string, endDate: string, currentDate: string): PeriodSummary {
+  return {
+    startDate,
+    endDate,
+    expectedMinutes: aggregate.expectedMinutes,
+    workedMinutes: aggregate.workedMinutes,
+    regularMinutes: aggregate.regularMinutes,
+    extraMinutes: aggregate.extraMinutes,
+    missingMinutes: aggregate.missingMinutes,
+    justifiedMinutes: 0,
+    realBalanceMinutes: aggregate.balanceMinutes,
+    hasFutureDates: endDate > currentDate,
+    days: days.map(toDailySummary),
+    hasWorkload: aggregate.hasWorkload,
+    pendingDays: aggregate.pendingDays,
+  }
+}
+
 export function useTimeEntryHistory() {
   const { profile, session } = useSession()
   const corporate = isCorporateSession(session)
@@ -113,11 +133,14 @@ export function useTimeEntryHistory() {
     setError(null)
     try {
       const [professionalProfile, workloadVersions] = corporate
-        ? [null, await workloadService.listVersions(collaboratorId)] as const
+        ? [null, []] as const
         : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
       if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
-      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate: getFirstWorkloadDate(workloadVersions) ?? today, today })
-      const [page, periodEntries, calendarEvents, holidays] = await Promise.all([
+      const firstAvailableDate = corporate ? session?.createdAt?.slice(0, 10) ?? today : getFirstWorkloadDate(workloadVersions) ?? today
+      const period = resolveHistoryPeriod({ ...filters, firstAvailableDate, today })
+      const holidays = await holidayProvider.list(corporate ? corporateHolidayLocation : professionalProfile!.location, period.startDate, period.endDate)
+      const holidayDates = holidays.map((holiday) => holiday.date)
+      const [page, periodEntries, calendarEvents, balanceDays, balanceAggregate] = await Promise.all([
         timeEntryService.list({
         collaboratorId,
         ...period,
@@ -131,15 +154,22 @@ export function useTimeEntryHistory() {
         },
         }),
         timeEntryService.listByRange(collaboratorId, period.startDate, period.endDate),
-        corporate ? Promise.resolve([] as CalendarEvent[]) : calendarEventService.listByRange(collaboratorId, period.startDate, period.endDate),
-        corporate ? holidayProvider.list(corporateHolidayLocation, period.startDate, period.endDate) : holidayProvider.list(professionalProfile!.location, period.startDate, period.endDate),
+        calendarEventService.listByRange(collaboratorId, period.startDate, period.endDate),
+        corporate ? balanceDaysService.list(collaboratorId, period.startDate, period.endDate, holidayDates) : Promise.resolve([] as BalanceDay[]),
+        corporate ? balanceSummaryService.get(collaboratorId, period.startDate, period.endDate, holidayDates) : Promise.resolve(null),
       ])
       const allEvents = [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
-      const summary = calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions })
+      const summary = corporate
+        ? summaryFromDatabase(balanceAggregate, balanceDays, period.startDate, period.endDate, today)
+        : calculatePeriodSummary({ ...period, today, collaboratorId, entries: periodEntries, events: allEvents, workloadVersions })
       const enriched = await Promise.all(page.items.map(async (entry) => {
         const entriesOfDay = periodEntries.filter((item) => item.entryDate === entry.entryDate)
         const eventsOfDay = allEvents.filter((event) => event.startDate <= entry.entryDate && event.endDate >= entry.entryDate)
-        const daySummary = calculateDaySummary({ date: entry.entryDate, today, collaboratorId, entries: entriesOfDay, events: eventsOfDay, workloadVersions })
+        const corporateDay = corporate ? balanceDays.find((day) => day.date === entry.entryDate) : null
+        if (corporate && !corporateDay) throw new Error('O banco não retornou o resumo diário do apontamento.')
+        const daySummary = corporate
+          ? toDailySummary(corporateDay!)
+          : calculateDaySummary({ date: entry.entryDate, today, collaboratorId, entries: entriesOfDay, events: eventsOfDay, workloadVersions })
         const approval = corporate ? null : await dayApprovalService.getForDate(collaboratorId, entry.entryDate, entriesOfDay.some((item) => item.status === 'ACTIVE'), entry.assignmentSnapshot, isDayApprovalApplicable(daySummary))
         return {
           entry, approval, events: eventsOfDay,

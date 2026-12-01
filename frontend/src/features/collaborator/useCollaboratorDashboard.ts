@@ -270,25 +270,8 @@ function aggregateToPeriodSummary(aggregate: BalanceAggregate, startDate: string
   }
 }
 
-function balanceDaysToPeriodSummary(aggregate: BalanceAggregate | null, days: BalanceDay[], startDate: string, endDate: string, today: string): PeriodSummary {
+function balanceDaysToPeriodSummary(aggregate: BalanceAggregate, days: BalanceDay[], startDate: string, endDate: string, today: string): PeriodSummary {
   const dailySummaries = days.map(toDailySummary)
-  if (!aggregate) {
-    return {
-      startDate,
-      endDate,
-      expectedMinutes: 0,
-      workedMinutes: 0,
-      regularMinutes: 0,
-      extraMinutes: 0,
-      missingMinutes: 0,
-      justifiedMinutes: 0,
-      realBalanceMinutes: 0,
-      hasFutureDates: endDate > today,
-      days: dailySummaries,
-      hasWorkload: dailySummaries.some((day) => day.workloadDefined),
-      pendingDays: dailySummaries.filter((day) => day.pending).length,
-    }
-  }
   return aggregateToPeriodSummary(aggregate, startDate, endDate, today, dailySummaries)
 }
 

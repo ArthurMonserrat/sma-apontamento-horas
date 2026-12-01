@@ -21,6 +21,7 @@ type BalanceRow = {
   regular_minutes: number
   extra_minutes: number
   missing_minutes: number
+  balance_minutes: number
   pending_days: number
 }
 
@@ -63,7 +64,8 @@ export class SupabaseBalanceSummaryService {
       throw corporateDataError(error, 'Não foi possível carregar o saldo acumulado.')
     }
     const row = Array.isArray(data) ? data[0] : data
-    return row ? toAggregate(row as BalanceRow) : null
+    if (!row) throw new Error('O banco não retornou o resumo de saldo do Banco 1.')
+    return toAggregate(row as BalanceRow)
   }
 }
 
