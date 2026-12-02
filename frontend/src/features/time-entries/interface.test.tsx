@@ -49,6 +49,27 @@ describe('markup acessível de apontamentos e histórico', () => {
     expect(markup).not.toContain('LD')
   })
 
+  it('usa o mesmo seletor pesquisável do projeto para atividades e agrupa por departamento', () => {
+    const markup = renderToStaticMarkup(<TimeEntryFields
+      values={values}
+      errors={{}}
+      maxDate="2026-07-20"
+      corporateSession
+      activityCatalog={[
+        { id: 'a1', groupId: 'g1', groupName: 'Projetos', departmentId: 'd1', departmentName: 'Projetos', name: 'Autodiagnóstico PNRs', sortOrder: 1, type: 'TRABALHO' },
+        { id: 'a2', groupId: 'g2', groupName: 'Civil', departmentId: 'd2', departmentName: 'Civil', name: 'CAPEX', sortOrder: 2, type: 'TRABALHO' },
+      ]}
+      activityDepartmentName="Projetos"
+      onChange={vi.fn()}
+    />)
+    expect(markup).toContain('Pesquisar atividades')
+    expect(markup).toContain('Abrir lista de atividades')
+    expect(markup).toContain('Projetos')
+    expect(markup).toContain('Civil')
+    expect(markup).toContain('Autodiagnóstico PNRs')
+    expect(markup).not.toContain('Autodiagnóstico PNRs — Projetos')
+  })
+
   it('usa somente os campos manuais de projeto/obra e atividade', () => {
     const markup = renderToStaticMarkup(<TimeEntryFields values={values} errors={{}} maxDate="2026-07-20" onChange={vi.fn()} />)
     expect(markup).toContain('Número do projeto / obra')

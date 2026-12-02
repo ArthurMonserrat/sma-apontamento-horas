@@ -60,6 +60,14 @@ function profileFields() {
 }
 
 describe('assinatura no perfil', () => {
+  it('exibe um único título de dados profissionais e mantém o tutorial na mesma linha', () => {
+    expect(container.querySelectorAll('h2').length).toBeGreaterThan(0)
+    expect([...container.querySelectorAll('h2')].filter((heading) => heading.textContent === 'Dados profissionais')).toHaveLength(1)
+    const section = container.querySelector('[aria-labelledby="profile-edit-title"]')
+    expect(section?.className).toContain('mt-6')
+    expect(section?.querySelector('button')?.textContent).toBe('Ver Tutorial do Sistema')
+  })
+
   it('mantém a assinatura salva visível e permite desenhar outra sem etapas extras', () => {
     expect(container.querySelector('img[alt="Assinatura atual"]')?.getAttribute('src')).toBe(signature)
     expect(container.querySelector('canvas[aria-label="Área para desenhar a assinatura"]')).not.toBeNull()

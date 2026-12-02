@@ -119,7 +119,7 @@ export function PerfilPage() {
       {feedback && <p aria-live="polite" className="rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">{feedback}</p>}
       {profileState.data && !profileState.isLoading && (
         <div className="space-y-6">
-          <section className="space-y-4" aria-labelledby="profile-edit-title">
+          <section className="mt-6 space-y-4" aria-labelledby="profile-edit-title">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 id="profile-edit-title" className="text-lg font-extrabold ui-heading">Dados profissionais</h2>
               {!isEditing && <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"><button type="button" onClick={() => { startTour(); navigate('/colaborador') }} className="ui-button-secondary">Ver Tutorial do Sistema</button>{!corporate && <button type="button" onClick={() => setEditing(true)} className="ui-button-secondary">Editar Perfil</button>}</div>}

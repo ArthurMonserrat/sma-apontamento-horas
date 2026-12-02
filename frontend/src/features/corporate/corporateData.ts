@@ -81,8 +81,7 @@ type PeopleRow = {
   departments?: Array<{ id: string; name: string; unit?: string | null }> | null
 }
 
-let peopleCache: { userId: string; at: number; promise: Promise<CorporatePerson[]> } | null = null
-const PEOPLE_CACHE_MS = 60_000
+let peopleCache: { userId: string; promise: Promise<CorporatePerson[]> } | null = null
 
 export function clearCorporatePeopleCache() {
   peopleCache = null
@@ -126,13 +125,19 @@ export async function listCorporatePeople(): Promise<CorporatePerson[]> {
   const client = getCorporateDataClient()
   const userId = corporateUserId
   if (!client || !userId) return []
-  if (peopleCache && peopleCache.userId === userId && Date.now() - peopleCache.at < PEOPLE_CACHE_MS) return peopleCache.promise
+  if (peopleCache && peopleCache.userId === userId) return peopleCache.promise
   const promise = (async () => {
     const { data, error } = await client.rpc('banco1_people')
     if (error) throw corporateDataError(error, 'Não foi possível carregar as pessoas da equipe.')
     return ((data ?? []) as PeopleRow[]).map(toCorporatePerson)
   })()
-  peopleCache = { userId, at: Date.now(), promise }
+  peopleCache = { userId, promise }
   promise.catch(() => { if (peopleCache?.promise === promise) peopleCache = null })
   return promise
+}
+
+export async function getCorporatePerson(userId = corporateUserId): Promise<CorporatePerson | null> {
+  if (!userId) return null
+  const people = await listCorporatePeople()
+  return people.find((person) => person.id === userId) ?? null
 }

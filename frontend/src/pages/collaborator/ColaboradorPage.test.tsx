@@ -30,6 +30,7 @@ describe('visão geral do colaborador', () => {
     expect(markup).not.toContain('Minhas folgas')
     expect(markup).not.toContain('Cargas pendentes')
     expect(markup).not.toContain('data-dashboard-shortcuts')
-    expect(markup).toContain('Carregando visão geral')
+    expect(markup).toContain('data-overview-shell')
+    expect(markup).not.toContain('Carregando visão geral')
   })
 })

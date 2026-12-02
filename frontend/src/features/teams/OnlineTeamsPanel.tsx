@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CorporatePerson } from '../corporate/corporateData'
-import { onlineTeamService, type OnlineTeam, type OnlineTeamService } from './infrastructure/onlineTeamService'
+import { onlineTeamService, type OnlineTeam, type OnlineTeamService, type PendingPreregisteredPerson, type TeamDepartment } from './infrastructure/onlineTeamService'
 
 type FormState = {
   id?: string
@@ -8,9 +8,11 @@ type FormState = {
   supervisorId: string
   coSupervisorIds: string[]
   memberIds: string[]
+  departmentId: string
+  pendingPreregistrationIds: string[]
 }
 
-const emptyForm: FormState = { name: '', supervisorId: '', coSupervisorIds: [], memberIds: [] }
+const emptyForm: FormState = { name: '', supervisorId: '', coSupervisorIds: [], memberIds: [], departmentId: '', pendingPreregistrationIds: [] }
 
 const roleLabel: Record<CorporatePerson['role'], string> = {
   colaborador: 'Colaborador',
@@ -52,6 +54,8 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
 }) {
   const [teams, setTeams] = useState<OnlineTeam[]>([])
   const [people, setPeople] = useState<CorporatePerson[]>([])
+  const [pendingPeople, setPendingPeople] = useState<PendingPreregisteredPerson[]>([])
+  const [departments, setDepartments] = useState<TeamDepartment[]>([])
   const [isLoading, setLoading] = useState(true)
   const [isSaving, setSaving] = useState(false)
   const [form, setForm] = useState<FormState | null>(null)
@@ -62,9 +66,15 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     setLoading(true)
     try {
       const loadedPeople = await service.listPeopleForTeams()
-      const loadedTeams = await service.listTeams(loadedPeople)
+      const [loadedTeams, loadedPendingPeople, loadedDepartments] = await Promise.all([
+        service.listTeams(loadedPeople),
+        typeof service.listPendingPreregisteredPeopleForTeams === 'function' ? service.listPendingPreregisteredPeopleForTeams() : Promise.resolve([]),
+        typeof service.listDepartmentsForTeams === 'function' ? service.listDepartmentsForTeams() : Promise.resolve([]),
+      ])
       setPeople(loadedPeople)
       setTeams(loadedTeams)
+      setPendingPeople(loadedPendingPeople)
+      setDepartments(loadedDepartments)
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível carregar as supervisões.')
@@ -87,7 +97,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
   function startEdit(team: OnlineTeam) {
     setMessage(null)
     setError(null)
-    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorId ?? '', coSupervisorIds: team.coSupervisorIds, memberIds: team.members.map((member) => member.id) })
+    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorId ?? '', coSupervisorIds: team.coSupervisorIds, memberIds: team.members.map((member) => member.id), departmentId: team.departmentId ?? '', pendingPreregistrationIds: pendingPeople.filter((person) => person.teamId === team.id).map((person) => person.id) })
   }
 
   function toggleCoSupervisor(personId: string) {
@@ -110,12 +120,30 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     }))
   }
 
+  function togglePendingMember(preregistrationId: string) {
+    setForm((current) => current && ({
+      ...current,
+      pendingPreregistrationIds: current.pendingPreregistrationIds.includes(preregistrationId)
+        ? current.pendingPreregistrationIds.filter((id) => id !== preregistrationId)
+        : [...current.pendingPreregistrationIds, preregistrationId],
+    }))
+  }
+
   async function save() {
     if (!form || isSaving) return
     setSaving(true)
     setError(null)
     try {
-      await service.saveTeam(form)
+      const payload = {
+        ...(form.id ? { id: form.id } : {}),
+        name: form.name,
+        supervisorId: form.supervisorId,
+        coSupervisorIds: form.coSupervisorIds,
+        memberIds: form.memberIds,
+        ...(form.departmentId ? { departmentId: form.departmentId } : {}),
+        ...(form.pendingPreregistrationIds.length > 0 ? { pendingPreregistrationIds: form.pendingPreregistrationIds } : {}),
+      }
+      await service.saveTeam(payload)
       setMessage(form.id ? 'Supervisão atualizada no banco de dados.' : 'Supervisão criada no banco de dados.')
       setForm(null)
       await load()
@@ -161,6 +189,9 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
   const withoutTeam = sortedPeople.filter((person) => !person.teamId && !supervisorIds.has(person.id) && person.role !== 'diretor')
   const supervisor = form ? people.find((person) => person.id === form.supervisorId) : undefined
   const candidates = form ? sortedPeople.filter((person) => person.id !== form.supervisorId && !form.coSupervisorIds.includes(person.id)) : []
+  const pendingCandidates = form && form.departmentId
+    ? pendingPeople.filter((person) => person.departmentIds.includes(form.departmentId) && (!person.teamId || person.teamId === form.id))
+    : []
   const coSupervisorCandidates = form ? sortedPeople.filter((person) => person.id !== form.supervisorId) : []
   const coSupervisorsAsCollaborators = form ? people.filter((person) => form.coSupervisorIds.includes(person.id) && person.role === 'colaborador') : []
 
@@ -197,6 +228,13 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
               </select>
             </label>
           </div>
+          <label className="mt-4 block max-w-xl text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+            Departamento da supervisão
+            <select aria-label="Departamento da supervisão" value={form.departmentId} onChange={(event) => setForm({ ...form, departmentId: event.target.value, pendingPreregistrationIds: [] })} className={inputClassName}>
+              <option value="">Selecione o departamento (opcional)</option>
+              {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </select>
+          </label>
           {supervisor?.role === 'colaborador' && (
             <p className="mt-2 text-xs font-semibold text-[var(--color-text-muted)]">{supervisor.name} está como colaborador no Banco 1 e passará a supervisor ao salvar.</p>
           )}
@@ -219,8 +257,8 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
             )}
           </fieldset>
           <fieldset className="mt-4">
-            <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Colaboradores ({form.memberIds.length})</legend>
-            {candidates.length === 0 ? (
+            <legend className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Colaboradores ({form.memberIds.length + form.pendingPreregistrationIds.length})</legend>
+            {candidates.length === 0 && pendingCandidates.length === 0 ? (
               <p className="mt-2 text-sm text-[var(--color-text-muted)]">Nenhuma pessoa disponível.</p>
             ) : (
               <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
@@ -238,10 +276,23 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
                     </label>
                   )
                 })}
+                {pendingCandidates.map((person) => {
+                  const checked = form.pendingPreregistrationIds.includes(person.id)
+                  return (
+                    <label key={person.id} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm ${checked ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]' : 'border-[var(--color-border)]'}`}>
+                      <input type="checkbox" checked={checked} onChange={() => togglePendingMember(person.id)} className="mt-1 accent-[var(--color-primary)]" />
+                      <span>
+                        <span className="block font-bold text-[var(--color-text)]">{person.name}</span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">{person.jobTitle ? `${person.jobTitle} · ` : ''}{person.email}</span>
+                        <span className="block text-xs font-semibold text-[var(--color-primary)]">aguardando primeiro acesso</span>
+                      </span>
+                    </label>
+                  )
+                })}
               </div>
             )}
           </fieldset>
-          <p className="mt-3 text-xs text-[var(--color-text-muted)]">Só aparecem pessoas que já entraram com a conta Microsoft e têm acesso ao Banco 1.</p>
+          <p className="mt-3 text-xs text-[var(--color-text-muted)]">Pessoas pré-cadastradas do departamento aparecem como “aguardando primeiro acesso”; o vínculo será aplicado no primeiro login.</p>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setForm(null)} disabled={isSaving} className="rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-bold text-[var(--color-text-muted)]">Cancelar</button>
             <button type="button" onClick={() => void save()} disabled={isSaving || !form.name.trim() || !form.supervisorId} className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white hover:opacity-90 disabled:opacity-60">

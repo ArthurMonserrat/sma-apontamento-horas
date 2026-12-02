@@ -32,7 +32,7 @@ type ActivityRow = {
 
 export function filterActivityCatalog(items: ActivityCatalogItem[], query: string) {
   const normalized = query.trim().toLocaleLowerCase()
-  return items.filter((item) => !normalized || `${item.name} ${item.groupName}`.toLocaleLowerCase().includes(normalized))
+  return items.filter((item) => !normalized || `${item.name} ${item.groupName} ${item.departmentName ?? ''}`.toLocaleLowerCase().includes(normalized))
 }
 
 export async function listMyActivityCatalog(client: SupabaseClient): Promise<ActivityCatalogResult> {

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { corporateDataError, getCorporateDataClient, isCorporateDataActive, setCorporateDataClientForTests, setCorporateDataSession, toCorporatePerson } from './corporateData'
+import { corporateDataError, getCorporateDataClient, isCorporateDataActive, listCorporatePeople, setCorporateDataClientForTests, setCorporateDataSession, toCorporatePerson } from './corporateData'
 
 afterEach(() => {
   setCorporateDataSession(null)
@@ -30,5 +30,19 @@ describe('corporateData', () => {
     expect(corporateDataError({ code: 'PGRST301', message: 'JWT expired' }, 'x').message).toBe('Sua sessão expirou. Entre novamente.')
     expect(corporateDataError({ code: '08006', message: 'connection failure' }, 'Falhou').message).toBe('Falhou')
     expect(corporateDataError(null, 'Falhou').message).toBe('Falhou')
+  })
+
+  it('mantém o contexto profissional em memória durante toda a sessão', async () => {
+    const now = Date.now()
+    const rpc = vi.fn(async () => ({ data: [], error: null }))
+    vi.spyOn(Date, 'now').mockReturnValueOnce(now).mockReturnValueOnce(now + 120_000)
+    setCorporateDataClientForTests({ rpc } as unknown as SupabaseClient)
+    setCorporateDataSession('user-1')
+
+    await listCorporatePeople()
+    await listCorporatePeople()
+
+    expect(rpc).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
   })
 })

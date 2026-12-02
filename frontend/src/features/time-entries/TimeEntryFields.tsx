@@ -35,6 +35,13 @@ function ActivityPicker({ values, errors, activityCatalog, onChange }: Pick<Time
   const activities = activityCatalog ?? []
   const selected = activities.find((activity) => activity.id === values.activityId)
   const filtered = filterActivityCatalog(activities, query)
+  const departmentNames = [...new Set(activities.map((activity) => activity.departmentName?.trim()).filter((name): name is string => Boolean(name)))]
+  const showDepartmentGroups = departmentNames.length > 1
+  const grouped = new Map<string, ActivityCatalogItem[]>()
+  for (const activity of filtered) {
+    const departmentName = activity.departmentName?.trim() || 'Sem departamento definido'
+    grouped.set(departmentName, [...(grouped.get(departmentName) ?? []), activity])
+  }
   const choose = (activity: ActivityCatalogItem) => {
     onChange('activityId', activity.id)
     setQuery('')
@@ -45,11 +52,20 @@ function ActivityPicker({ values, errors, activityCatalog, onChange }: Pick<Time
     if (event.key === 'Escape') { event.preventDefault(); setQuery(''); setIsOpen(false) }
     if (event.key === 'Enter' && isOpen && filtered[0]) { event.preventDefault(); choose(filtered[0]) }
   }
-  const displayValue = isOpen ? query : selected ? `${selected.name} — ${selected.groupName}` : values.activityId
+  const displayValue = isOpen ? query : selected ? selected.name : values.activityId
+  const activityButton = (activity: ActivityCatalogItem) => <button key={activity.id} type="button" role="option" aria-selected={activity.id === values.activityId} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(activity)} className="block w-full rounded-lg px-3 py-2 text-left text-sm ui-text hover:bg-[var(--color-surface-subtle)]">{activity.name}</button>
   return <div className="relative">
-    <input id="activity" name="activityId" role="combobox" aria-label="Pesquisar atividades" aria-autocomplete="list" aria-expanded={isOpen} value={displayValue} onFocus={() => { setIsOpen(true); setQuery('') }} onChange={(event) => { setQuery(event.target.value); setIsOpen(true) }} onKeyDown={handleKeyDown} onBlur={() => globalThis.setTimeout(() => { setQuery(''); setIsOpen(false) }, 120)} className={fieldClassName} placeholder="Pesquisar atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} />
-    <div role="listbox" hidden={!isOpen} className="absolute z-30 mt-2 max-h-64 w-full overflow-auto rounded-xl border ui-border ui-surface p-1 shadow-lg">
-      {filtered.length === 0 ? <p className="px-3 py-2 text-sm ui-text-subtle">Nenhuma atividade encontrada.</p> : filtered.map((activity) => <button key={activity.id} type="button" role="option" aria-selected={activity.id === values.activityId} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(activity)} className="block w-full rounded-lg px-3 py-2 text-left text-sm ui-text hover:bg-[var(--color-surface-subtle)]">{activity.name}<span className="ml-2 ui-text-subtle">{activity.groupName}</span></button>)}
+    <div className="relative">
+      <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 ui-text-subtle">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>
+      </span>
+      <input id="activity" name="activityId" role="combobox" aria-label="Pesquisar atividades" aria-autocomplete="list" aria-expanded={isOpen} aria-controls="activity-options" value={displayValue} onFocus={() => { setIsOpen(true); setQuery('') }} onChange={(event) => { setQuery(event.target.value); setIsOpen(true) }} onKeyDown={handleKeyDown} onBlur={() => globalThis.setTimeout(() => { setQuery(''); setIsOpen(false) }, 120)} className={`${fieldClassName} pl-9 pr-11`} placeholder="Pesquisar atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} />
+      <button type="button" aria-label="Abrir lista de atividades" onMouseDown={(event) => event.preventDefault()} onClick={() => { setIsOpen((current) => !current); setQuery('') }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 ui-text-subtle hover:bg-[var(--color-surface-subtle)]">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+    </div>
+    <div id="activity-options" role="listbox" hidden={!isOpen} className="absolute z-30 mt-2 max-h-64 w-full overflow-auto rounded-xl border ui-border ui-surface p-1 shadow-lg">
+      {filtered.length === 0 ? <p className="px-3 py-2 text-sm ui-text-subtle">Nenhuma atividade encontrada.</p> : showDepartmentGroups ? [...grouped.entries()].map(([departmentName, items]) => <div key={departmentName} role="group" aria-label={departmentName}><p className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wider ui-text-subtle">{departmentName}</p>{items.map(activityButton)}</div>) : filtered.map(activityButton)}
     </div>
   </div>
 }

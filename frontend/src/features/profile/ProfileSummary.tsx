@@ -29,8 +29,7 @@ export function ProfileSummary({ profile, assignment, jobTitle, managedByCompany
   ]
 
   return (
-    <section className="space-y-4" aria-labelledby="profile-summary-title">
-      <h2 id="profile-summary-title" className="text-lg font-extrabold ui-heading">Dados profissionais</h2>
+    <section className="space-y-4" aria-label="Resumo dos dados profissionais">
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(([label, value]) => (
           <div key={label} className="rounded-xl ui-surface-subtle p-4">

@@ -10,6 +10,7 @@ import { getCorporateProfile, mapCorporateRole } from '../auth/authService'
 import { getModuleRole } from './moduleAccess'
 import { getCurrentSession, signOut as signOutSupabase, subscribe as subscribeSupabase } from '../auth/infrastructure/supabaseSessionService'
 import { setCorporateDataSession } from '../corporate/corporateData'
+import { prefetchCollaboratorDashboard } from '../collaborator/useCollaboratorDashboard'
 
 const demoModeEnabled = import.meta.env.MODE === 'test' || (import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_MODE === 'true')
 const UNAUTHORIZED_MESSAGE = 'Não foi possível validar um perfil corporativo ativo. Contate a Administração.'
@@ -111,6 +112,7 @@ export function DemoSessionProvider({ children }: { children: ReactNode }) {
         setAuthError(null)
         setAuthState('authorized')
         setIsLoading(false)
+        void prefetchCollaboratorDashboard(corporateSession.id, true).catch(() => undefined)
       } catch {
         if (cancelled || requestId !== corporateRequestRef.current || isDemoSessionActive()) return
         failedCorporateProfileUsersRef.current.add(user.id)

@@ -142,7 +142,11 @@ export async function linkTeamDepartment(client: SupabaseClient, teamId: string,
 
 export async function upsertPreregistration(client: SupabaseClient, registration: { id?: string; email: string; name: string; jobTitle: string; requestedRole?: 'colaborador' | 'supervisor' | 'diretor'; departments: PreregistrationDepartment[]; departmentId?: string | null; teamId?: string | null }) {
   const departments = registration.departments.length > 0 ? registration.departments : registration.departmentId ? [{ departmentId: registration.departmentId, unit: null }] : []
-  const { data, error } = await client.rpc('banco1_upsert_preregistration_v2', { p_id: registration.id ?? null, p_email: registration.email, p_full_name: registration.name, p_job_title: registration.jobTitle, p_requested_role: registration.requestedRole ?? 'colaborador', p_departments: departments.map((department) => ({ department_id: department.departmentId, unit: department.unit })) })
+  const rpcName = registration.teamId ? 'banco1_upsert_preregistration_v3' : 'banco1_upsert_preregistration_v2'
+  const args: Record<string, unknown> = { p_id: registration.id ?? null, p_email: registration.email, p_full_name: registration.name, p_job_title: registration.jobTitle, p_requested_role: registration.requestedRole ?? 'colaborador', p_departments: departments.map((department) => ({ department_id: department.departmentId, unit: department.unit })) }
+  if (registration.teamId) args.p_team_id = registration.teamId
+  const { data, error } = await client.rpc(rpcName, args)
+  if (error?.code === 'PGRST202' && registration.teamId) throw new Error('A associação do pré-cadastro à equipe precisa da migration de equipes pendentes.')
   if (error) throw corporateDataError(error, 'Não foi possível salvar o pré-cadastro.')
   return String(data)
 }
