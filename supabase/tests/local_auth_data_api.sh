@@ -74,15 +74,15 @@ psql "$DB_URL" --set ON_ERROR_STOP=1 \
   --variable=collision_owner_id="$COLLISION_OWNER_ID" <<'SQL'
 insert into public.profiles (id, auth_user_id, email, full_name, role, active)
 values
-  (:'collab_id', :'collab_id', 'collab@example.invalid', 'Local Collaborator', 'colaborador', true),
-  (:'supervisor_id', :'supervisor_id', 'supervisor@example.invalid', 'Local Supervisor', 'supervisor', true),
-  (:'other_supervisor_id', :'other_supervisor_id', 'other-supervisor@example.invalid', 'Other Supervisor', 'supervisor', true),
-  (:'other_collab_id', :'other_collab_id', 'other-collab@example.invalid', 'Other Collaborator', 'colaborador', true),
-  (:'director_id', :'director_id', 'director@example.invalid', 'Local Director', 'diretor', true),
-  (:'inactive_id', :'inactive_id', 'inactive@example.invalid', 'Inactive User', 'colaborador', false);
+  (:'collab_id', :'collab_id', 'collab@example.invalid', 'Local Collaborator', 'colaborador'::public.app_role, true),
+  (:'supervisor_id', :'supervisor_id', 'supervisor@example.invalid', 'Local Supervisor', 'supervisor'::public.app_role, true),
+  (:'other_supervisor_id', :'other_supervisor_id', 'other-supervisor@example.invalid', 'Other Supervisor', 'supervisor'::public.app_role, true),
+  (:'other_collab_id', :'other_collab_id', 'other-collab@example.invalid', 'Other Collaborator', 'colaborador'::public.app_role, true),
+  (:'director_id', :'director_id', 'director@example.invalid', 'Local Director', 'diretor'::public.app_role, true),
+  (:'inactive_id', :'inactive_id', 'inactive@example.invalid', 'Inactive User', 'colaborador'::public.app_role, false);
 
 insert into public.profiles (id, auth_user_id, email, full_name, role, active)
-values (:'collision_owner_id', :'collision_owner_id', 'shared-profile-email@example.invalid', 'Legacy Director', 'diretor', true);
+values (:'collision_owner_id', :'collision_owner_id', 'shared-profile-email@example.invalid', 'Legacy Director', 'diretor'::public.app_role, true);
 
 insert into public.squads (id, name, supervisor_id)
 values
