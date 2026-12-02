@@ -894,6 +894,37 @@ $$;
 revoke all privileges on function public.banco1_get_balance_summary(uuid, date, date) from public, anon;
 grant execute on function public.banco1_get_balance_summary(uuid, date, date) to authenticated;
 
+-- Compatibilidade temporária com versões anteriores do frontend.
+-- O argumento legado é deliberadamente ignorado: feriados vêm da tabela do banco.
+create function public.banco1_get_balance_summary(
+  p_profile_id uuid,
+  p_start_date date,
+  p_end_date date,
+  p_legacy_holiday_dates date[]
+)
+returns table (
+  has_workload boolean,
+  first_effective_date date,
+  expected_minutes bigint,
+  worked_minutes bigint,
+  regular_minutes bigint,
+  extra_minutes bigint,
+  missing_minutes bigint,
+  balance_minutes bigint,
+  pending_days bigint
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.banco1_get_balance_summary(p_profile_id, p_start_date, p_end_date);
+$$;
+
+revoke all privileges on function public.banco1_get_balance_summary(uuid, date, date, date[]) from public, anon;
+grant execute on function public.banco1_get_balance_summary(uuid, date, date, date[]) to authenticated;
+
 drop function if exists public.banco1_get_balance_start(uuid);
 
 create function public.banco1_get_balance_start(p_profile_id uuid)
