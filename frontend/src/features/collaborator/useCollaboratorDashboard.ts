@@ -21,10 +21,8 @@ import { workloadService } from '../workloads/infrastructure/workloadService'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
-import { balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from './infrastructure/balanceSummaryService'
+import { balanceStartService, balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from './infrastructure/balanceSummaryService'
 import { balanceDaysService, toDailySummary, type BalanceDay } from './infrastructure/balanceDaysService'
-
-const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
 type DashboardData = {
   monthSummary: PeriodSummary
@@ -76,20 +74,18 @@ function periodCacheKey(startDate?: string, endDate?: string) {
   return startDate && endDate ? `${startDate}:${endDate}` : 'month'
 }
 
-async function loadDashboardContext(collaboratorId: string, corporate: boolean, corporateCreatedAt?: string): Promise<DashboardContext> {
+async function loadDashboardContext(collaboratorId: string, corporate: boolean): Promise<DashboardContext> {
   const today = getCorporateToday()
   if (corporate) {
-    const createdDate = corporateCreatedAt?.slice(0, 10)
-    const totalStartDate = createdDate && createdDate <= today ? createdDate : today
-    const totalHolidays = await holidayProvider.list(corporateHolidayLocation, totalStartDate, today)
-    const totalHolidayDates = totalHolidays.map((holiday) => holiday.date)
+    const firstValidDate = await balanceStartService.get(collaboratorId)
+    const totalStartDate = firstValidDate && firstValidDate <= today ? firstValidDate : today
     const [totalEvents, totalAggregate, todayDays, assignment] = await Promise.all([
       calendarEventService.listByRange(collaboratorId, totalStartDate, today),
-      balanceSummaryService.get(collaboratorId, totalStartDate, today, totalHolidayDates),
-      balanceDaysService.list(collaboratorId, today, today, totalHolidayDates.filter((date) => date === today)),
+      balanceSummaryService.get(collaboratorId, totalStartDate, today),
+      balanceDaysService.list(collaboratorId, today, today),
       resolveCurrentAssignment(collaboratorId),
     ])
-    const totalAllEvents = [...totalEvents, ...holidaysToEvents(collaboratorId, totalHolidays)]
+    const totalAllEvents = totalEvents
     const todayDay = todayDays[0]
     const todaySummary = todayDay ? toDailySummary(todayDay) : emptyDailySummary(today)
     return {
@@ -142,13 +138,12 @@ async function loadMonthSnapshot({
   corporate: boolean
 }): Promise<MonthSnapshot> {
   const monthRange = getMonthRange(monthKey)
-  const monthHolidays = await holidayProvider.list(corporate ? corporateHolidayLocation : context.professionalProfile!.location, monthRange.startDate, monthRange.endDate)
-  const monthHolidayDates = monthHolidays.map((holiday) => holiday.date)
+  const monthHolidays = corporate ? [] : await holidayProvider.list(context.professionalProfile!.location, monthRange.startDate, monthRange.endDate)
   const [monthEntries, monthEvents, monthDays, monthAggregate] = await Promise.all([
     timeEntryService.listByRange(context.collaboratorId, monthRange.startDate, monthRange.endDate),
     calendarEventService.listByRange(context.collaboratorId, monthRange.startDate, monthRange.endDate),
-    corporate ? balanceDaysService.list(context.collaboratorId, monthRange.startDate, monthRange.endDate, monthHolidayDates) : Promise.resolve([] as BalanceDay[]),
-    corporate ? balanceSummaryService.get(context.collaboratorId, monthRange.startDate, monthRange.endDate, monthHolidayDates) : Promise.resolve(null),
+    corporate ? balanceDaysService.list(context.collaboratorId, monthRange.startDate, monthRange.endDate) : Promise.resolve([] as BalanceDay[]),
+    corporate ? balanceSummaryService.get(context.collaboratorId, monthRange.startDate, monthRange.endDate) : Promise.resolve(null),
   ])
   const monthAllEvents = [...monthEvents, ...holidaysToEvents(context.collaboratorId, monthHolidays)]
   const monthSummary = corporate
@@ -181,8 +176,7 @@ async function loadPeriodSummary({
   const monthRange = getMonthRange(month.monthKey)
   if (periodStart === monthRange.startDate && periodEnd === monthRange.endDate) return month.monthSummary
   if (corporate) {
-    const periodHolidays = await holidayProvider.list(corporateHolidayLocation, periodStart, periodEnd)
-    const periodAggregate = await balanceSummaryService.get(context.collaboratorId, periodStart, periodEnd, periodHolidays.map((holiday) => holiday.date))
+    const periodAggregate = await balanceSummaryService.get(context.collaboratorId, periodStart, periodEnd)
     return aggregateToPeriodSummary(periodAggregate, periodStart, periodEnd, context.today)
   }
   const [periodEntries, periodEvents, periodHolidays] = await Promise.all([
@@ -381,7 +375,7 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
       setState((current) => ({ ...current, isLoading: !current.data, isRefreshing: true, error: null }))
     }
     try {
-      const context = cache.context ?? await loadDashboardContext(collaboratorId, corporate, session?.createdAt)
+      const context = cache.context ?? await loadDashboardContext(collaboratorId, corporate)
       cache.context = context
       const month = await loadMonthSnapshot({ context, monthKey, corporate })
       cache.months.set(monthKey, month)
@@ -411,7 +405,7 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
         error: error instanceof Error ? error.message : 'Não foi possível carregar a visão geral.',
       }))
     }
-  }, [collaboratorId, contextKey, corporate, monthKey, periodEnd, periodStart, session?.createdAt])
+  }, [collaboratorId, contextKey, corporate, monthKey, periodEnd, periodStart])
 
   useEffect(() => { void load() }, [load])
   useEffect(() => {

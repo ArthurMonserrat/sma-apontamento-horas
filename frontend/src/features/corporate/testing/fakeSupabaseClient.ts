@@ -61,7 +61,7 @@ export function createFakeSupabase(): FakeSupabase {
       }
       if (op === 'update') {
         // Regra da tabela de apontamentos: aprovado ou cancelado não muda.
-        if (table === 'banco1_time_entries') matched = matched.filter((row) => row.status !== 'APPROVED' && row.status !== 'CANCELLED')
+        if (table === 'banco1_time_entries') matched = matched.filter((row) => row.status !== 'APPROVED' && row.status !== 'CANCELLED' && row.status !== 'REJECTED')
         matched.forEach((row) => {
           Object.assign(row, payload, { version: Number(row.version) + 1, updated_at: new Date().toISOString() })
           if (row.status === 'CANCELLED') row.cancelled_at = new Date().toISOString()

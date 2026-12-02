@@ -16,8 +16,8 @@ describe('mapeamento de cargo para carga horária', () => {
     expect(getJobTitleWorkloadMinutes(jobTitle)).toBe(expectedMinutes)
   })
 
-  it.each([null, '', '   '])('cargo %j não possui carga definida', (jobTitle) => {
-    expect(getJobTitleWorkloadMinutes(jobTitle)).toBeNull()
+  it.each([null, '', '   '])('cargo %j usa a jornada padrão de 8 horas', (jobTitle) => {
+    expect(getJobTitleWorkloadMinutes(jobTitle)).toBe(480)
   })
 
   it('normaliza acentos e separadores para comparação', () => {
@@ -28,6 +28,6 @@ describe('mapeamento de cargo para carga horária', () => {
     expect(getJobTitleLabel('Estagiário')).toBe('Estagiário (6h)')
     expect(getJobTitleLabel('Estagiário 4h')).toBe('Estagiário 4h (4h)')
     expect(getJobTitleLabel('Engenheiro')).toBe('Engenheiro (8h)')
-    expect(getJobTitleLabel(null)).toBe('Cargo não definido')
+    expect(getJobTitleLabel(null)).toBe('Cargo não informado (8h)')
   })
 })

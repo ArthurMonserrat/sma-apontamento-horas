@@ -144,6 +144,7 @@ export function PerfilPage() {
                 profile={profileState.data.profile}
                 assignment={corporate ? assignmentFromPerson(person) : profileState.data.assignment}
                 jobTitle={corporate ? person?.jobTitle ?? null : undefined}
+                departmentName={corporate ? person?.departmentName ?? null : undefined}
                 managedByCompany={corporate}
               />
             )}

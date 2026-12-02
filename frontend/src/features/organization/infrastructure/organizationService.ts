@@ -11,7 +11,7 @@ export type CatalogActivity = { id: string; groupId: string; groupName: string; 
 export type OrganizationImport = {
   departments: Array<{ name: string; groupName: string; sourceRow: number }>
   teams: Array<{ name: string; departmentName: string; supervisorEmail: string; sourceRow: number }>
-  collaborators: Array<{ name: string; email: string; jobTitle: string; teamName: string; sourceRow: number }>
+  collaborators: Array<{ name: string; email: string; jobTitle: string; departmentName: string; teamName: string; sourceRow: number }>
 }
 
 export type ImportIssue = { sourceRow: number; field: string; message: string }
@@ -36,7 +36,7 @@ export async function parseOrganizationWorkbook(file: File): Promise<Organizatio
   return {
     departments: rowValues(departmentRows, ['nome do departamento', 'grupo de atividades']).filter((row) => row['nome do departamento']).map((row) => ({ name: row['nome do departamento'], groupName: row['grupo de atividades'], sourceRow: Number(row.sourceRow) })),
     teams: rowValues(teamRows, ['nome da equipe', 'departamento', 'e-mail do supervisor']).filter((row) => row['nome da equipe']).map((row) => ({ name: row['nome da equipe'], departmentName: row.departamento, supervisorEmail: email(row['e-mail do supervisor']), sourceRow: Number(row.sourceRow) })),
-    collaborators: rowValues(collaboratorRows, ['nome', 'e-mail', 'cargo', 'equipe']).filter((row) => row.nome || row['e-mail']).map((row) => ({ name: row.nome, email: email(row['e-mail']), jobTitle: row.cargo, teamName: row.equipe, sourceRow: Number(row.sourceRow) })),
+    collaborators: rowValues(collaboratorRows, ['nome', 'e-mail', 'cargo', 'departamento', 'equipe']).filter((row) => row.nome || row['e-mail']).map((row) => ({ name: row.nome, email: email(row['e-mail']), jobTitle: row.cargo, departmentName: row.departamento, teamName: row.equipe, sourceRow: Number(row.sourceRow) })),
   }
 }
 
@@ -44,7 +44,12 @@ export function validateOrganizationImport(input: OrganizationImport, context: {
   const issues: ImportIssue[] = []
   const groups = new Set(context.groups.filter((group) => group.active).map((group) => group.name.toLocaleLowerCase()))
   const departments = new Set([...context.departments.map((department) => department.name), ...input.departments.map((department) => department.name)].map((value) => value.toLocaleLowerCase()))
+  const departmentIdsByName = new Map(context.departments.map((department) => [department.name.toLocaleLowerCase(), department.id]))
   const teams = new Set([...context.teams.map((team) => team.name), ...input.teams.map((team) => team.name)].map((value) => value.toLocaleLowerCase()))
+  const teamDepartments = new Map<string, string>([
+    ...context.teams.filter((team) => team.departmentId).map((team) => [team.name.toLocaleLowerCase(), team.departmentId!] as const),
+    ...input.teams.map((team) => [team.name.toLocaleLowerCase(), team.departmentName.toLocaleLowerCase()] as const),
+  ])
   const supervisors = new Set(context.people.map((person) => email(person.email)))
   const seenEmails = new Set<string>()
   input.departments.forEach((department) => { if (!groups.has(department.groupName.toLocaleLowerCase())) issues.push({ sourceRow: department.sourceRow, field: 'grupo de atividades', message: 'Grupo de atividades inexistente.' }) })
@@ -58,7 +63,14 @@ export function validateOrganizationImport(input: OrganizationImport, context: {
     if (seenEmails.has(collaborator.email)) issues.push({ sourceRow: collaborator.sourceRow, field: 'e-mail', message: 'E-mail duplicado na planilha.' })
     seenEmails.add(collaborator.email)
     if (!collaborator.jobTitle) issues.push({ sourceRow: collaborator.sourceRow, field: 'cargo', message: 'Cargo vazio.' })
-    if (!teams.has(collaborator.teamName.toLocaleLowerCase())) issues.push({ sourceRow: collaborator.sourceRow, field: 'equipe', message: 'Equipe inexistente.' })
+    if (collaborator.departmentName && !departments.has(collaborator.departmentName.toLocaleLowerCase())) issues.push({ sourceRow: collaborator.sourceRow, field: 'departamento', message: 'Departamento inexistente.' })
+    if (collaborator.teamName && !teams.has(collaborator.teamName.toLocaleLowerCase())) issues.push({ sourceRow: collaborator.sourceRow, field: 'equipe', message: 'Equipe inexistente.' })
+    if (!collaborator.departmentName && !collaborator.teamName) issues.push({ sourceRow: collaborator.sourceRow, field: 'departamento', message: 'Informe o departamento ou a equipe.' })
+    if (collaborator.departmentName && collaborator.teamName) {
+      const teamDepartment = teamDepartments.get(collaborator.teamName.toLocaleLowerCase())
+      const departmentMatches = teamDepartment === collaborator.departmentName.toLocaleLowerCase() || teamDepartment === departmentIdsByName.get(collaborator.departmentName.toLocaleLowerCase())
+      if (teamDepartment && !departmentMatches) issues.push({ sourceRow: collaborator.sourceRow, field: 'departamento/equipe', message: 'A equipe não pertence ao departamento informado.' })
+    }
   })
   return issues
 }

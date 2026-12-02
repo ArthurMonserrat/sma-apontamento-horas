@@ -55,14 +55,13 @@ export class SupabaseBalanceSummaryService {
     this.getClient = getClient
   }
 
-  async get(collaboratorId: string, startDate: string, endDate: string, holidayDates: string[] = []) {
+  async get(collaboratorId: string, startDate: string, endDate: string) {
     const client = this.getClient()
     if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente.')
     const { data, error } = await client.rpc('banco1_get_balance_summary', {
       p_profile_id: collaboratorId,
       p_start_date: startDate,
       p_end_date: endDate,
-      p_holiday_dates: holidayDates,
     })
     if (error) {
       if (error.code === 'PGRST202' || /banco1_get_balance_summary|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()
@@ -74,4 +73,24 @@ export class SupabaseBalanceSummaryService {
   }
 }
 
+export class SupabaseBalanceStartService {
+  private readonly getClient: () => SupabaseClient | null
+
+  constructor(getClient: () => SupabaseClient | null = getCorporateDataClient) {
+    this.getClient = getClient
+  }
+
+  async get(collaboratorId: string) {
+    const client = this.getClient()
+    if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente.')
+    const { data, error } = await client.rpc('banco1_get_balance_start', { p_profile_id: collaboratorId })
+    if (error) {
+      if (error.code === 'PGRST202' || /banco1_get_balance_start|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()
+      throw corporateDataError(error, 'Não foi possível carregar o início do saldo.')
+    }
+    return typeof data === 'string' ? data : null
+  }
+}
+
 export const balanceSummaryService = new SupabaseBalanceSummaryService()
+export const balanceStartService = new SupabaseBalanceStartService()

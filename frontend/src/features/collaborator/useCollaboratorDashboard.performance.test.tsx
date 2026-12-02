@@ -6,8 +6,8 @@ import { getMonthKey } from '../../shared/lib/date'
 import { SessionContext } from '../session/sessionContext'
 import type { DemoSession } from '../session/types'
 
-const mocks = vi.hoisted(() => ({ listByRange: vi.fn(), listVersions: vi.fn(), getCurrent: vi.fn(), listBalanceDays: vi.fn(), getBalanceSummary: vi.fn() }))
-const { listByRange, listVersions, getCurrent, listBalanceDays, getBalanceSummary } = mocks
+const mocks = vi.hoisted(() => ({ listByRange: vi.fn(), listVersions: vi.fn(), getCurrent: vi.fn(), listBalanceDays: vi.fn(), getBalanceSummary: vi.fn(), getBalanceStart: vi.fn() }))
+const { listByRange, listVersions, getCurrent, listBalanceDays, getBalanceSummary, getBalanceStart } = mocks
 
 vi.mock('../time-entries', () => ({ timeEntryService: { listByRange: mocks.listByRange } }))
 vi.mock('../workloads/infrastructure/workloadService', () => ({ workloadService: { listVersions: mocks.listVersions, getCurrent: mocks.getCurrent } }))
@@ -16,6 +16,7 @@ vi.mock('../calendar/infrastructure/holidayProvider', () => ({ holidayProvider: 
 vi.mock('./infrastructure/balanceDaysService', () => ({ balanceDaysService: { list: mocks.listBalanceDays }, toDailySummary: vi.fn() }))
 vi.mock('../profile/currentAssignment', () => ({ resolveCurrentAssignment: vi.fn().mockResolvedValue(null) }))
 vi.mock('./infrastructure/balanceSummaryService', () => ({
+  balanceStartService: { get: mocks.getBalanceStart },
   balanceSummaryService: { get: mocks.getBalanceSummary },
   requireBalanceAggregate: (value: unknown) => value,
 }))
@@ -51,6 +52,7 @@ describe('cache da Visão geral corporativa', () => {
   beforeEach(() => {
     listVersions.mockResolvedValue([])
     getCurrent.mockResolvedValue(null)
+    getBalanceStart.mockResolvedValue('2026-12-01')
     listBalanceDays.mockResolvedValue([])
     getBalanceSummary.mockResolvedValue({ hasWorkload: false, firstEffectiveDate: null, expectedMinutes: 0, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0, missingMinutes: 0, balanceMinutes: 0, pendingDays: 0 })
     listByRange.mockImplementation(async (_id: string, startDate: string) => startDate === '2026-12-01' ? [entry('2026-12-01')] : [])

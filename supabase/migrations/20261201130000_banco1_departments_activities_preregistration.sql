@@ -360,6 +360,7 @@ begin
     select a.id, a.activity_group_id, g.name, a.name, a.sort_order, a.activity_type, a.active
     from public.banco1_activities as a
     join public.banco1_activity_groups as g on g.id = a.activity_group_id
+    where (a.active and g.active) or private.module_role('BANCO_1') = 'diretor'
     order by g.sort_order, a.sort_order, a.name;
 end;
 $$;

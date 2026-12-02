@@ -262,7 +262,6 @@ export class SupabaseWorkloadService {
       p_profile_id: collaboratorId,
       p_start_date: date,
       p_end_date: date,
-      p_holiday_dates: [],
     })
     if (error) {
       if (error.code === 'PGRST202' || /banco1_get_balance_days|function .* does not exist/i.test(error.message ?? '')) throw balanceMigrationError()

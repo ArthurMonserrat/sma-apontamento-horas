@@ -30,9 +30,9 @@ function isFourHourInternTitle(normalized: string) {
   return isInternTitle(normalized) && /\b4\s*(?:h|hora|horas)\b/.test(normalized)
 }
 
-export function getJobTitleWorkloadMinutes(jobTitle: string | null | undefined): number | null {
+export function getJobTitleWorkloadMinutes(jobTitle: string | null | undefined): number {
   const normalized = normalizeJobTitle(jobTitle)
-  if (!normalized) return null
+  if (!normalized) return JOB_TITLE_WORKLOAD_MINUTES.default
   if (isFourHourInternTitle(normalized)) return JOB_TITLE_WORKLOAD_MINUTES.internFourHours
   if (isInternTitle(normalized)) return JOB_TITLE_WORKLOAD_MINUTES.intern
   return JOB_TITLE_WORKLOAD_MINUTES.default
@@ -41,7 +41,7 @@ export function getJobTitleWorkloadMinutes(jobTitle: string | null | undefined):
 export function getJobTitleLabel(jobTitle: string | null | undefined) {
   const cleanTitle = jobTitle?.trim() ?? ''
   const minutes = getJobTitleWorkloadMinutes(jobTitle)
-  if (!cleanTitle || minutes === null) return 'Cargo não definido'
+  if (!cleanTitle) return 'Cargo não informado (8h)'
   if (minutes === JOB_TITLE_WORKLOAD_MINUTES.internFourHours) return 'Estagiário 4h (4h)'
   if (minutes === JOB_TITLE_WORKLOAD_MINUTES.intern) return 'Estagiário (6h)'
   return `${cleanTitle} (8h)`

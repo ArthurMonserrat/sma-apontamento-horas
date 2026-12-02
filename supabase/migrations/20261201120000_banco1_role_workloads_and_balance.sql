@@ -99,7 +99,7 @@ declare
 begin
   normalized := btrim(regexp_replace(normalized, '\s+', ' ', 'g'));
   if normalized = '' then
-    return null;
+    return 480;
   end if;
   if normalized ~ '^(estagiario|estagiaria|estagio)( |$)' then
     if normalized ~ '(^| )4h( |$)' or normalized ~ '(^| )4 horas?( |$)' then
@@ -112,7 +112,7 @@ end;
 $$;
 
 comment on function private.banco1_job_title_minutes(text) is
-  'Mapeia cargo normalizado para minutos de segunda a sexta: 8h, Estagiário 6h, Estagiário 4h ou sem carga.';
+  'Mapeia cargo normalizado para minutos de segunda a sexta: cargo vazio ou comum 8h, Estagiário 6h e Estagiário 4h 4h.';
 
 revoke all privileges on function private.banco1_job_title_minutes(text) from public, anon, authenticated;
 
@@ -141,37 +141,33 @@ declare
   effective_date date;
   same_day_id uuid;
 begin
-  begin
-    if tg_op = 'INSERT' then
-      effective_date := coalesce((new.created_at at time zone 'America/Sao_Paulo')::date, private.banco1_today());
-    elsif new.job_title is not distinct from old.job_title then
-      return new;
-    else
-      effective_date := private.banco1_today();
-    end if;
+  if tg_op = 'INSERT' then
+    effective_date := coalesce((new.created_at at time zone 'America/Sao_Paulo')::date, private.banco1_today());
+  elsif new.job_title is not distinct from old.job_title then
+    return new;
+  else
+    effective_date := private.banco1_today();
+  end if;
 
-    select h.id into same_day_id
-    from public.banco1_job_title_history as h
-    where h.profile_id = new.id and h.effective_from = effective_date
-    limit 1;
+  select h.id into same_day_id
+  from public.banco1_job_title_history as h
+  where h.profile_id = new.id and h.effective_from = effective_date
+  limit 1;
 
+  update public.banco1_job_title_history
+  set effective_to = effective_date - 1
+  where profile_id = new.id
+    and effective_from < effective_date
+    and effective_to is null;
+
+  if same_day_id is not null then
     update public.banco1_job_title_history
-    set effective_to = effective_date - 1
-    where profile_id = new.id
-      and effective_from < effective_date
-      and effective_to is null;
-
-    if same_day_id is not null then
-      update public.banco1_job_title_history
-      set job_title = new.job_title, created_at = now(), effective_to = null
-      where id = same_day_id;
-    else
-      insert into public.banco1_job_title_history (profile_id, job_title, effective_from)
-      values (new.id, new.job_title, effective_date);
-    end if;
-  exception when others then
-    raise warning 'banco1_job_title_history_sync suppressed error %: %', sqlstate, sqlerrm;
-  end;
+    set job_title = new.job_title, created_at = now(), effective_to = null
+    where id = same_day_id;
+  else
+    insert into public.banco1_job_title_history (profile_id, job_title, effective_from)
+    values (new.id, new.job_title, effective_date);
+  end if;
   return new;
 end;
 $$;

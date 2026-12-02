@@ -59,6 +59,8 @@ export type CorporatePerson = {
   supervisorName: string | null
   /** Cargo definido pela diretoria (profiles.job_title). */
   jobTitle: string | null
+  departmentId?: string | null
+  departmentName?: string | null
 }
 
 type PeopleRow = {
@@ -71,6 +73,8 @@ type PeopleRow = {
   supervisor_id: string | null
   supervisor_name: string | null
   job_title?: string | null
+  department_id?: string | null
+  department_name?: string | null
 }
 
 let peopleCache: { userId: string; at: number; promise: Promise<CorporatePerson[]> } | null = null
@@ -102,6 +106,8 @@ export function toCorporatePerson(row: PeopleRow): CorporatePerson {
     supervisorId: row.supervisor_id,
     supervisorName: row.supervisor_name?.trim() || null,
     jobTitle: row.job_title?.trim() || null,
+    departmentId: row.department_id ?? null,
+    departmentName: row.department_name?.trim() || null,
   }
 }
 

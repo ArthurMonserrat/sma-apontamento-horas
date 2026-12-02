@@ -24,11 +24,9 @@ import type { CalendarEvent, DailySummary, PeriodSummary } from '../calendar/typ
 import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
 import { balanceDaysService, toDailySummary, type BalanceDay } from '../collaborator/infrastructure/balanceDaysService'
-import { balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
+import { balanceStartService, balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
 import { getCorporateDataClient } from '../corporate/corporateData'
 import { listMyActivityCatalog } from '../time-entries/infrastructure/activityCatalog'
-
-const corporateHolidayLocation = { countryCode: 'BR' as const, stateCode: '', city: '', timeZone: 'America/Sao_Paulo' }
 
 export type HistoryFiltersValue = {
   mode: HistoryPeriodMode
@@ -149,10 +147,9 @@ export function useTimeEntryHistory() {
         ? [null, [] as WorkloadVersion[]] as const
         : await Promise.all([profileService.getById(collaboratorId), workloadService.listVersions(collaboratorId)])
       if (!corporate && !professionalProfile) throw new Error('Perfil profissional não encontrado.')
-      const firstAvailableDate = corporate ? session?.createdAt?.slice(0, 10) ?? today : getFirstWorkloadDate(workloadVersions) ?? today
+      const firstAvailableDate = corporate ? await balanceStartService.get(collaboratorId) ?? today : getFirstWorkloadDate(workloadVersions) ?? today
       const period = resolveHistoryPeriod({ ...filters, firstAvailableDate, today })
-      const holidays = await holidayProvider.list(corporate ? corporateHolidayLocation : professionalProfile!.location, period.startDate, period.endDate)
-      const holidayDates = holidays.map((holiday) => holiday.date)
+      const holidays = corporate ? [] : await holidayProvider.list(professionalProfile!.location, period.startDate, period.endDate)
       const [page, periodEntries, calendarEvents, balanceDays, balanceAggregate] = await Promise.all([
         timeEntryService.list({
         collaboratorId,
@@ -168,8 +165,8 @@ export function useTimeEntryHistory() {
         }),
         timeEntryService.listByRange(collaboratorId, period.startDate, period.endDate),
         calendarEventService.listByRange(collaboratorId, period.startDate, period.endDate),
-        corporate ? balanceDaysService.list(collaboratorId, period.startDate, period.endDate, holidayDates) : Promise.resolve([] as BalanceDay[]),
-        corporate ? balanceSummaryService.get(collaboratorId, period.startDate, period.endDate, holidayDates) : Promise.resolve(null),
+        corporate ? balanceDaysService.list(collaboratorId, period.startDate, period.endDate) : Promise.resolve([] as BalanceDay[]),
+        corporate ? balanceSummaryService.get(collaboratorId, period.startDate, period.endDate) : Promise.resolve(null),
       ])
       const allEvents = [...calendarEvents, ...holidaysToEvents(collaboratorId, holidays)]
       const summary = corporate

@@ -13,11 +13,11 @@ describe('linhas diárias do saldo', () => {
     })
     const service = new SupabaseBalanceDaysService(() => ({ rpc } as never))
 
-    await expect(service.list('collaborator-1', '2026-11-01', '2026-11-30', ['2026-11-20'])).resolves.toEqual([
+    await expect(service.list('collaborator-1', '2026-11-01', '2026-11-30')).resolves.toEqual([
       expect.objectContaining({ date: '2026-11-03', expectedMinutes: 480, extraMinutes: 30, balanceMinutes: 30 }),
     ])
     expect(rpc).toHaveBeenCalledWith('banco1_get_balance_days', expect.objectContaining({
-      p_profile_id: 'collaborator-1', p_start_date: '2026-11-01', p_end_date: '2026-11-30', p_holiday_dates: ['2026-11-20'],
+      p_profile_id: 'collaborator-1', p_start_date: '2026-11-01', p_end_date: '2026-11-30',
     }))
   })
 

@@ -5,8 +5,8 @@ const input: OrganizationImport = {
   departments: [{ name: 'Projetos BH', groupName: 'Projetos', sourceRow: 2 }],
   teams: [{ name: 'S2', departmentName: 'Projetos BH', supervisorEmail: 'supervisor@sma-eng.com.br', sourceRow: 2 }],
   collaborators: [
-    { name: 'A', email: 'a@gmail.com', jobTitle: '', teamName: 'S2', sourceRow: 2 },
-    { name: 'B', email: 'a@gmail.com', jobTitle: 'Estagiário', teamName: 'S2', sourceRow: 3 },
+    { name: 'A', email: 'a@gmail.com', jobTitle: '', departmentName: 'Projetos BH', teamName: 'S2', sourceRow: 2 },
+    { name: 'B', email: 'a@gmail.com', jobTitle: 'Estagiário', departmentName: 'Projetos BH', teamName: 'S2', sourceRow: 3 },
   ],
 }
 

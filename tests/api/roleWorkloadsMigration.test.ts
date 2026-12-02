@@ -29,12 +29,13 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     expect(sql).not.toMatch(/drop\s+(?:table|column)\s+public\.(?:profiles|workloads|banco1_time_entries)/)
   })
 
-  it('centraliza variações de cargo no SQL', () => {
+  it('centraliza variações de cargo no SQL e usa 8h quando o cargo está vazio', () => {
     const sql = readMigration()
     expect(sql).toMatch(/create or replace function private\.banco1_job_title_minutes\(job_title text\)/)
     expect(sql).toMatch(/translate\(/)
     expect(sql).toMatch(/estagiario[\s\S]*estagiaria[\s\S]*estagio/)
     expect(sql).toMatch(/240[\s\S]*360[\s\S]*480/)
+    expect(sql).toMatch(/if normalized = '' then[\s\S]*return 480/)
   })
 
   it('define as RPCs protegidas para dias e resumo agregado', () => {
@@ -69,6 +70,13 @@ describe('migration de cargos, exceções e saldo do Banco 1', () => {
     expect(sql).toContain('create policy workloads_update_management on public.workloads')
     expect(sql).toContain("private.supervises(profile_id, 'banco_1')")
     expect(sql).toContain("private.module_role('banco_1') = 'diretor'")
+  })
+
+  it('propaga falhas do histórico de cargo e não as transforma em warning', () => {
+    const sql = readMigration()
+    expect(sql).not.toContain('exception when others then')
+    expect(sql).not.toContain('raise warning')
+    expect(sql).toContain('insert into public.banco1_job_title_history')
   })
 
   it('não recria nem altera triggers, constraints ou políticas de banco1_time_entries', () => {

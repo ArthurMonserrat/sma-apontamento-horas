@@ -90,6 +90,16 @@ describe('SupabaseTimeEntryService', () => {
     expect(second.nextCursor).toBeNull()
   })
 
+  it('não inclui rejeitados no filtro de ativos, mas mantém todos no histórico', async () => {
+    const active = await service.create(ME, { ...baseData, entryDate: '2026-10-20' })
+    const rejected = await service.create(ME, { ...baseData, entryDate: '2026-10-21' })
+    rows().find((row) => row.id === rejected.id)!.status = 'REJECTED'
+    const activePage = await service.list({ collaboratorId: ME, startDate: '2026-10-01', endDate: '2026-10-31', pageSize: 10, filters: { status: 'ACTIVE' } })
+    const allPage = await service.list({ collaboratorId: ME, startDate: '2026-10-01', endDate: '2026-10-31', pageSize: 10 })
+    expect(activePage.items.map((entry) => entry.id)).toEqual([active.id])
+    expect(allPage.items.map((entry) => entry.id)).toEqual(expect.arrayContaining([active.id, rejected.id]))
+  })
+
   it('filtra o histórico pela função contratual', async () => {
     await service.create(ME, { ...baseData, funcaoContrato: 'Engenheiro de campo' })
     await service.create(ME, { ...baseData, entryDate: '2026-10-27', funcaoContrato: 'Técnico' })
