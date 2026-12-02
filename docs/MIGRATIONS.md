@@ -38,4 +38,4 @@ As duas primeiras migrations novas são pré-requisitos da terceira. Nenhuma del
 
 ## Compatibilidade
 
-As tabelas e regras existentes de `banco1_time_entries` não são alteradas pelo pacote. As RPCs novas substituem assinaturas antigas de saldo que recebiam feriados do frontend; o frontend correspondente já foi ajustado para consultar os feriados armazenados no banco.
+As tabelas e regras existentes de `banco1_time_entries` não são alteradas pelo pacote. A assinatura principal nova de saldo não recebe feriados do frontend; o frontend correspondente já foi ajustado para consultar os feriados armazenados no banco. A migration final mantém uma sobrecarga legada de quatro argumentos, que ignora o array recebido e delega ao mesmo cálculo baseado no banco, para permitir rollback seguro do frontend anterior.
