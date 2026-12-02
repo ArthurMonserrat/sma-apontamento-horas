@@ -20,6 +20,18 @@ begin
 end;
 $$;
 
+-- A migration seguinte também adiciona estas colunas, mas esta migration já
+-- declara funções que as referenciam. Mantê-las aqui torna a cadeia executável
+-- em uma base nova e continua idempotente em bases já atualizadas.
+alter table public.workloads
+  add column if not exists monday_minutes_target integer,
+  add column if not exists tuesday_minutes_target integer,
+  add column if not exists wednesday_minutes_target integer,
+  add column if not exists thursday_minutes_target integer,
+  add column if not exists friday_minutes_target integer,
+  add column if not exists saturday_minutes_target integer,
+  add column if not exists sunday_minutes_target integer;
+
 create table if not exists public.banco1_job_title_history (
   id uuid primary key default gen_random_uuid(),
   profile_id uuid not null references public.profiles(id) on delete restrict,
