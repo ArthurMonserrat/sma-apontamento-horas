@@ -30,7 +30,6 @@ describe('rota raiz do ecossistema', () => {
       '<Route path="/login" element={<Navigate to="/" replace />} />',
     ]
     const protectedRoutes = [
-      ['/colaborador', "['COLLABORATOR']", 'AppLayout'],
       ['/supervisor', "['SUPERVISOR']", 'SupervisorPage'],
       ['/administracao', "['DIRECTOR_ADMIN']", 'DiretoriaPage'],
       ['/administracao/equipes', "['DIRECTOR_ADMIN']", 'EquipesPage'],
@@ -46,9 +45,10 @@ describe('rota raiz do ecossistema', () => {
     ]
 
     publicRoutes.forEach((route) => expect(normalizedSource).toContain(route))
+    expect(normalizedSource).toContain('<Route path="/colaborador" element={<ProtectedRoute allowedRoles={[\'COLLABORATOR\']}><AppLayout /></ProtectedRoute>}')
     protectedRoutes.forEach(([path, roles, page]) => {
       expect(normalizedSource).toContain(
-        `<Route path="${path}" element={<ProtectedRoute allowedRoles={${roles}}><${page} /></ProtectedRoute>}`,
+        `<Route path="${path}" element={<ProtectedRoute allowedRoles={${roles}}><DeferredPage><${page} /></DeferredPage></ProtectedRoute>}`,
       )
     })
     collaboratorChildren.forEach((route) => expect(normalizedSource).toContain(route))
