@@ -14,7 +14,10 @@ const tables = [
   'banco1_time_entries', 'banco1_projects', 'banco1_project_activities', 'banco1_project_catalog',
   'banco1_project_sync_runs', 'workloads', 'banco1_job_title_history', 'banco1_departments',
   'banco1_department_history', 'banco1_activity_groups', 'banco1_activities', 'banco1_department_teams',
-  'banco1_collaborator_preregistrations', 'banco1_holidays', 'banco1_time_off_requests', 'access_preapprovals',
+  'banco1_collaborator_preregistrations', 'banco1_holidays', 'banco1_time_off_requests',
+  'banco1_profile_departments', 'banco1_profile_department_history',
+  'banco1_preregistration_department_links', 'banco1_preregistration_match_issues',
+  'access_preapprovals',
 ]
 
 async function fetchTable(table) {

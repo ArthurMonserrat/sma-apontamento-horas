@@ -59,6 +59,9 @@ export type CorporatePerson = {
   supervisorName: string | null
   /** Cargo definido pela diretoria (profiles.job_title). */
   jobTitle: string | null
+  departmentIds?: string[]
+  departmentNames?: string[]
+  /** Aliases legados para telas antigas; a fonte passa a ser o vínculo N:N. */
   departmentId?: string | null
   departmentName?: string | null
 }
@@ -75,6 +78,7 @@ type PeopleRow = {
   job_title?: string | null
   department_id?: string | null
   department_name?: string | null
+  departments?: Array<{ id: string; name: string; unit?: string | null }> | null
 }
 
 let peopleCache: { userId: string; at: number; promise: Promise<CorporatePerson[]> } | null = null
@@ -96,6 +100,11 @@ export function toCorporatePerson(row: PeopleRow): CorporatePerson {
   const email = (row.email ?? '').trim().toLowerCase()
   const fullName = row.full_name?.trim()
   const role = row.module_role === 'diretor' || row.module_role === 'supervisor' ? row.module_role : 'colaborador'
+  const departments = (row.departments ?? []).filter((department) => department?.id && department?.name)
+  const departmentIds = departments.map((department) => department.id)
+  const departmentNames = departments.map((department) => department.name.trim()).filter(Boolean)
+  if (!departmentIds.length && row.department_id) departmentIds.push(row.department_id)
+  if (!departmentNames.length && row.department_name?.trim()) departmentNames.push(row.department_name.trim())
   return {
     id: row.id,
     name: fullName && fullName.includes(' ') ? fullName : nameFromEmail(email) || row.id,
@@ -106,8 +115,10 @@ export function toCorporatePerson(row: PeopleRow): CorporatePerson {
     supervisorId: row.supervisor_id,
     supervisorName: row.supervisor_name?.trim() || null,
     jobTitle: row.job_title?.trim() || null,
-    departmentId: row.department_id ?? null,
-    departmentName: row.department_name?.trim() || null,
+    departmentIds,
+    departmentNames,
+    departmentId: departmentIds[0] ?? null,
+    departmentName: departmentNames[0] ?? null,
   }
 }
 

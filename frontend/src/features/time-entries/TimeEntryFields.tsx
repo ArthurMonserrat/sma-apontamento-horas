@@ -40,9 +40,14 @@ function ActivityPicker({ values, errors, activityCatalog, onChange }: Pick<Time
     setQuery('')
     setIsOpen(false)
   }
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); setIsOpen(true) }
+    if (event.key === 'Escape') { event.preventDefault(); setQuery(''); setIsOpen(false) }
+    if (event.key === 'Enter' && isOpen && filtered[0]) { event.preventDefault(); choose(filtered[0]) }
+  }
   const displayValue = isOpen ? query : selected ? `${selected.name} — ${selected.groupName}` : values.activityId
   return <div className="relative">
-    <input id="activity" name="activityId" role="combobox" aria-label="Pesquisar atividades" aria-autocomplete="list" aria-expanded={isOpen} value={displayValue} onFocus={() => { setIsOpen(true); setQuery('') }} onChange={(event) => { setQuery(event.target.value); onChange('activityId', event.target.value); setIsOpen(true) }} onBlur={() => globalThis.setTimeout(() => setIsOpen(false), 120)} className={fieldClassName} placeholder="Pesquisar atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} />
+    <input id="activity" name="activityId" role="combobox" aria-label="Pesquisar atividades" aria-autocomplete="list" aria-expanded={isOpen} value={displayValue} onFocus={() => { setIsOpen(true); setQuery('') }} onChange={(event) => { setQuery(event.target.value); setIsOpen(true) }} onKeyDown={handleKeyDown} onBlur={() => globalThis.setTimeout(() => { setQuery(''); setIsOpen(false) }, 120)} className={fieldClassName} placeholder="Pesquisar atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} />
     <div role="listbox" hidden={!isOpen} className="absolute z-30 mt-2 max-h-64 w-full overflow-auto rounded-xl border ui-border ui-surface p-1 shadow-lg">
       {filtered.length === 0 ? <p className="px-3 py-2 text-sm ui-text-subtle">Nenhuma atividade encontrada.</p> : filtered.map((activity) => <button key={activity.id} type="button" role="option" aria-selected={activity.id === values.activityId} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(activity)} className="block w-full rounded-lg px-3 py-2 text-left text-sm ui-text hover:bg-[var(--color-surface-subtle)]">{activity.name}<span className="ml-2 ui-text-subtle">{activity.groupName}</span></button>)}
     </div>
@@ -120,7 +125,7 @@ export function TimeEntryFields({ values, errors, maxDate, allowBatchMode = true
 
       <div>
         <label htmlFor="activity" className="text-sm font-bold ui-text">Atividade realizada</label>
-        {corporateSession && activityCatalog ? <ActivityPicker values={values} errors={errors} activityCatalog={activityCatalog} onChange={onChange} /> : corporateSession ? <input id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} placeholder="Informe o código ou nome da atividade" aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} /> : <select id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : undefined}>
+        {corporateSession && activityCatalog ? <ActivityPicker values={values} errors={errors} activityCatalog={activityCatalog} onChange={onChange} /> : corporateSession ? <input id="activity" name="activityId" value={values.activityId} readOnly className={fieldClassName} placeholder="Carregando atividades..." aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : 'activity-help'} /> : <select id="activity" name="activityId" value={values.activityId} onChange={(event) => onChange('activityId', event.target.value)} className={fieldClassName} aria-invalid={Boolean(errors.activityId)} aria-describedby={errors.activityId ? 'activity-error' : undefined}>
           <option value="">Selecione uma atividade</option>
           {demoActivities.filter((activity) => activity.active).map((activity) => <option key={activity.id} value={activity.id}>{activity.name}</option>)}
         </select>}

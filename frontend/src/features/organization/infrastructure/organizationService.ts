@@ -5,13 +5,14 @@ import { corporateDataError, type CorporatePerson } from '../../corporate/corpor
 export type ActivityGroup = { id: string; name: string; sortOrder: number; active: boolean }
 export type Department = { id: string; name: string; activityGroupId: string; active: boolean }
 export type OrganizationTeam = { id: string; name: string; supervisorId: string | null; active: boolean; departmentId: string | null }
-export type Preregistration = { id: string; corporateEmail: string; fullName: string; jobTitle: string | null; departmentId: string | null; teamId: string | null; status: string }
+export type PreregistrationDepartment = { departmentId: string; unit: string | null }
+export type Preregistration = { id: string; corporateEmail: string; fullName: string; jobTitle: string | null; departmentId: string | null; teamId: string | null; departments: PreregistrationDepartment[]; requestedRole: 'colaborador' | 'supervisor' | 'diretor'; status: string }
 export type CatalogActivity = { id: string; groupId: string; groupName: string; name: string; sortOrder: number; active: boolean; type: string }
 
 export type OrganizationImport = {
   departments: Array<{ name: string; groupName: string; sourceRow: number }>
   teams: Array<{ name: string; departmentName: string; supervisorEmail: string; sourceRow: number }>
-  collaborators: Array<{ name: string; email: string; jobTitle: string; departmentName: string; teamName: string; sourceRow: number }>
+  collaborators: Array<{ name: string; email: string; jobTitle: string; departmentName: string; teamName: string; unit?: string; requestedRole?: 'colaborador' | 'supervisor' | 'diretor'; workloadHours?: number; sourceRow: number }>
 }
 
 export type ImportIssue = { sourceRow: number; field: string; message: string }
@@ -27,16 +28,45 @@ const rowValues = (rows: unknown[][], expected: string[]): Array<Record<string, 
   })
 }
 
+const optionalSheet = async (file: File, name: string): Promise<unknown[][]> => {
+  try { return await readSheet(file, name) } catch { return [] }
+}
+
+function requestedRole(value: string): 'colaborador' | 'supervisor' | 'diretor' {
+  const normalized = value.toLocaleLowerCase()
+  if (normalized.includes('diretor')) return 'diretor'
+  if (normalized.includes('supervis') || normalized.includes('gerente')) return 'supervisor'
+  return 'colaborador'
+}
+
 export async function parseOrganizationWorkbook(file: File): Promise<OrganizationImport> {
-  const [departmentRows, teamRows, collaboratorRows] = await Promise.all([
-    readSheet(file, 'Departamentos'),
-    readSheet(file, 'Equipes'),
-    readSheet(file, 'Colaboradores'),
-  ])
+  const [departmentRows, teamRows, collaboratorRows] = await Promise.all([optionalSheet(file, 'Departamentos'), optionalSheet(file, 'Equipes'), optionalSheet(file, 'Colaboradores')])
+  if (collaboratorRows.length === 0) throw new Error('A planilha precisa conter a aba Colaboradores.')
+  const collaboratorHeader = (collaboratorRows[0] ?? []).map((value) => text(value).toLocaleLowerCase())
+  const official = collaboratorHeader.includes('unidade') && collaboratorHeader.includes('grupo de atividades')
+  if (official) {
+    const departments = rowValues(departmentRows, ['departamento', 'grupo de atividades']).filter((row) => row.departamento).map((row) => ({ name: row.departamento, groupName: row['grupo de atividades'], sourceRow: Number(row.sourceRow) }))
+    const rows = rowValues(collaboratorRows, ['nome', 'departamento', 'unidade', 'cargo', 'carga (h/dia)', 'acesso', 'e-mail (corrigido)'])
+    return {
+      departments,
+      teams: [],
+      collaborators: rows.filter((row) => row.nome || row['e-mail (corrigido)']).map((row) => ({
+        name: row.nome,
+        email: email(row['e-mail (corrigido)']),
+        jobTitle: row.cargo,
+        departmentName: row.departamento,
+        teamName: '',
+        unit: row.unidade,
+        requestedRole: requestedRole(row.acesso),
+        workloadHours: Number(row['carga (h/dia)']) || 0,
+        sourceRow: Number(row.sourceRow),
+      })),
+    }
+  }
   return {
     departments: rowValues(departmentRows, ['nome do departamento', 'grupo de atividades']).filter((row) => row['nome do departamento']).map((row) => ({ name: row['nome do departamento'], groupName: row['grupo de atividades'], sourceRow: Number(row.sourceRow) })),
     teams: rowValues(teamRows, ['nome da equipe', 'departamento', 'e-mail do supervisor']).filter((row) => row['nome da equipe']).map((row) => ({ name: row['nome da equipe'], departmentName: row.departamento, supervisorEmail: email(row['e-mail do supervisor']), sourceRow: Number(row.sourceRow) })),
-    collaborators: rowValues(collaboratorRows, ['nome', 'e-mail', 'cargo', 'departamento', 'equipe']).filter((row) => row.nome || row['e-mail']).map((row) => ({ name: row.nome, email: email(row['e-mail']), jobTitle: row.cargo, departmentName: row.departamento, teamName: row.equipe, sourceRow: Number(row.sourceRow) })),
+    collaborators: rowValues(collaboratorRows, ['nome', 'e-mail', 'cargo', 'departamento', 'equipe']).filter((row) => row.nome || row['e-mail']).map((row) => ({ name: row.nome, email: email(row['e-mail']), jobTitle: row.cargo, departmentName: row.departamento, teamName: row.equipe, unit: '', requestedRole: requestedRole(''), workloadHours: 0, sourceRow: Number(row.sourceRow) })),
   }
 }
 
@@ -60,12 +90,14 @@ export function validateOrganizationImport(input: OrganizationImport, context: {
   input.collaborators.forEach((collaborator) => {
     if (!collaborator.email.endsWith('@sma-eng.com.br')) issues.push({ sourceRow: collaborator.sourceRow, field: 'e-mail', message: 'E-mail fora do domínio @sma-eng.com.br.' })
     if (!collaborator.email) issues.push({ sourceRow: collaborator.sourceRow, field: 'e-mail', message: 'E-mail vazio.' })
-    if (seenEmails.has(collaborator.email)) issues.push({ sourceRow: collaborator.sourceRow, field: 'e-mail', message: 'E-mail duplicado na planilha.' })
-    seenEmails.add(collaborator.email)
+    const emailDepartmentKey = `${collaborator.email}|${collaborator.departmentName.toLocaleLowerCase()}|${(collaborator.unit ?? '').toLocaleLowerCase()}`
+    if (seenEmails.has(emailDepartmentKey)) issues.push({ sourceRow: collaborator.sourceRow, field: 'e-mail', message: 'E-mail duplicado na planilha.' })
+    seenEmails.add(emailDepartmentKey)
     if (!collaborator.jobTitle) issues.push({ sourceRow: collaborator.sourceRow, field: 'cargo', message: 'Cargo vazio.' })
     if (collaborator.departmentName && !departments.has(collaborator.departmentName.toLocaleLowerCase())) issues.push({ sourceRow: collaborator.sourceRow, field: 'departamento', message: 'Departamento inexistente.' })
     if (collaborator.teamName && !teams.has(collaborator.teamName.toLocaleLowerCase())) issues.push({ sourceRow: collaborator.sourceRow, field: 'equipe', message: 'Equipe inexistente.' })
     if (!collaborator.departmentName && !collaborator.teamName) issues.push({ sourceRow: collaborator.sourceRow, field: 'departamento', message: 'Informe o departamento ou a equipe.' })
+    if (collaborator.workloadHours !== undefined && collaborator.workloadHours !== 0 && ![4, 6, 8].includes(collaborator.workloadHours)) issues.push({ sourceRow: collaborator.sourceRow, field: 'carga (h/dia)', message: 'Carga deve ser 4, 6 ou 8 horas.' })
     if (collaborator.departmentName && collaborator.teamName) {
       const teamDepartment = teamDepartments.get(collaborator.teamName.toLocaleLowerCase())
       const departmentMatches = teamDepartment === collaborator.departmentName.toLocaleLowerCase() || teamDepartment === departmentIdsByName.get(collaborator.departmentName.toLocaleLowerCase())
@@ -76,14 +108,15 @@ export function validateOrganizationImport(input: OrganizationImport, context: {
 }
 
 export async function listOrganization(client: SupabaseClient) {
-  const [groups, departments, teams, preregistrations, activities] = await Promise.all([
+  const [groups, departments, teams, preregistrations, activities, preregistrationLinks] = await Promise.all([
     client.from('banco1_activity_groups').select('id,name,sort_order,active').order('sort_order'),
     client.from('banco1_departments').select('id,name,activity_group_id,active').order('name'),
     client.from('teams').select('id,name,supervisor_id,active').eq('module', 'BANCO_1').order('name'),
-    client.from('banco1_collaborator_preregistrations').select('id,corporate_email,full_name,job_title,department_id,team_id,status').eq('status', 'PENDING').order('corporate_email'),
+    client.from('banco1_collaborator_preregistrations').select('id,corporate_email,full_name,job_title,department_id,team_id,status,requested_role').eq('status', 'PENDING').order('corporate_email'),
     client.rpc('banco1_get_activity_catalog').then((response) => response.error?.code === 'PGRST202' ? { data: [], error: null } : response),
+    client.from('banco1_preregistration_department_links').select('preregistration_id,department_id,unit,active,effective_to').eq('active', true),
   ])
-  for (const response of [groups, departments, teams, preregistrations, activities]) if (response.error) throw corporateDataError(response.error, 'Não foi possível carregar a organização do Banco 1.')
+  for (const response of [groups, departments, teams, preregistrations, activities, preregistrationLinks]) if (response.error && response.error.code !== 'PGRST205') throw corporateDataError(response.error, 'Não foi possível carregar a organização do Banco 1.')
   const links = await client.from('banco1_department_teams').select('team_id,department_id')
   if (links.error) throw corporateDataError(links.error, 'Não foi possível carregar os departamentos das equipes.')
   const departmentByTeam = new Map((links.data ?? []).map((row) => [String(row.team_id), String(row.department_id)]))
@@ -91,7 +124,7 @@ export async function listOrganization(client: SupabaseClient) {
     groups: (groups.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name), sortOrder: Number(row.sort_order), active: Boolean(row.active) })),
     departments: (departments.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name), activityGroupId: String(row.activity_group_id), active: Boolean(row.active) })),
     teams: (teams.data ?? []).map((row) => ({ id: String(row.id), name: String(row.name), supervisorId: row.supervisor_id ? String(row.supervisor_id) : null, active: Boolean(row.active), departmentId: departmentByTeam.get(String(row.id)) ?? null })),
-    preregistrations: (preregistrations.data ?? []).map((row) => ({ id: String(row.id), corporateEmail: String(row.corporate_email), fullName: String(row.full_name), jobTitle: row.job_title ? String(row.job_title) : null, departmentId: row.department_id ? String(row.department_id) : null, teamId: row.team_id ? String(row.team_id) : null, status: String(row.status) })),
+    preregistrations: (preregistrations.data ?? []).map((row) => ({ id: String(row.id), corporateEmail: String(row.corporate_email), fullName: String(row.full_name), jobTitle: row.job_title ? String(row.job_title) : null, departmentId: row.department_id ? String(row.department_id) : null, teamId: row.team_id ? String(row.team_id) : null, departments: (preregistrationLinks.data ?? []).filter((link) => String(link.preregistration_id) === String(row.id)).map((link) => ({ departmentId: String(link.department_id), unit: link.unit ? String(link.unit) : null })), requestedRole: (String(row.requested_role ?? 'colaborador') as Preregistration['requestedRole']), status: String(row.status) })),
     activities: ((activities.data ?? []) as Array<Record<string, unknown>>).map((row) => ({ id: String(row.activity_id), groupId: String(row.activity_group_id), groupName: String(row.activity_group_name), name: String(row.activity_name), sortOrder: Number(row.activity_sort_order), active: Boolean(row.active), type: String(row.activity_type) })),
   }
 }
@@ -107,8 +140,9 @@ export async function linkTeamDepartment(client: SupabaseClient, teamId: string,
   if (error) throw corporateDataError(error, 'Não foi possível vincular a equipe ao departamento.')
 }
 
-export async function upsertPreregistration(client: SupabaseClient, registration: { id?: string; email: string; name: string; jobTitle: string; departmentId: string | null; teamId: string | null }) {
-  const { data, error } = await client.rpc('banco1_upsert_preregistration', { p_id: registration.id ?? null, p_email: registration.email, p_full_name: registration.name, p_job_title: registration.jobTitle, p_department_id: registration.departmentId, p_team_id: registration.teamId })
+export async function upsertPreregistration(client: SupabaseClient, registration: { id?: string; email: string; name: string; jobTitle: string; requestedRole?: 'colaborador' | 'supervisor' | 'diretor'; departments: PreregistrationDepartment[]; departmentId?: string | null; teamId?: string | null }) {
+  const departments = registration.departments.length > 0 ? registration.departments : registration.departmentId ? [{ departmentId: registration.departmentId, unit: null }] : []
+  const { data, error } = await client.rpc('banco1_upsert_preregistration_v2', { p_id: registration.id ?? null, p_email: registration.email, p_full_name: registration.name, p_job_title: registration.jobTitle, p_requested_role: registration.requestedRole ?? 'colaborador', p_departments: departments.map((department) => ({ department_id: department.departmentId, unit: department.unit })) })
   if (error) throw corporateDataError(error, 'Não foi possível salvar o pré-cadastro.')
   return String(data)
 }

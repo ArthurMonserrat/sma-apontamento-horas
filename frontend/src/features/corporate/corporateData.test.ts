@@ -19,7 +19,7 @@ describe('corporateData', () => {
   })
 
   it('monta o nome pela conta quando o perfil não tem nome completo', () => {
-    expect(toCorporatePerson({ id: '1', full_name: null, email: 'Hugo.Barbosa@sma-eng.com.br', module_role: 'colaborador', team_id: null, team_name: null, supervisor_id: null, supervisor_name: null })).toMatchObject({ name: 'Hugo Barbosa', email: 'hugo.barbosa@sma-eng.com.br', role: 'colaborador', departmentId: null, departmentName: null })
+    expect(toCorporatePerson({ id: '1', full_name: null, email: 'Hugo.Barbosa@sma-eng.com.br', module_role: 'colaborador', team_id: null, team_name: null, supervisor_id: null, supervisor_name: null, departments: [{ id: 'd1', name: 'Projetos', unit: 'BH' }, { id: 'd2', name: 'Civil', unit: null }] })).toMatchObject({ name: 'Hugo Barbosa', email: 'hugo.barbosa@sma-eng.com.br', role: 'colaborador', departmentIds: ['d1', 'd2'], departmentNames: ['Projetos', 'Civil'] })
     expect(toCorporatePerson({ id: '2', full_name: 'Ana Paula Souza', email: 'a@x', module_role: 'diretor', team_id: 't', team_name: 'Equipe', supervisor_id: 's', supervisor_name: ' Sup ' }))
       .toMatchObject({ name: 'Ana Paula Souza', role: 'diretor', teamName: 'Equipe', supervisorName: 'Sup' })
   })
