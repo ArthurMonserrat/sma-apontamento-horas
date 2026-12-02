@@ -129,6 +129,12 @@ with check (
   or (private.module_role('BANCO_1') = 'supervisor' and private.supervises(profile_id, 'BANCO_1'))
 );
 
+-- A migration anterior usa a mesma assinatura com um retorno diferente. O
+-- PostgreSQL não permite CREATE OR REPLACE quando mudam os OUT parameters;
+-- remova explicitamente a versão intermediária antes de substituí-la. A
+-- migration 20261202123000 cria a versão final com todas as colunas.
+drop function if exists public.banco1_get_balance_summary(uuid, date, date, date[]);
+
 create or replace function public.banco1_get_balance_summary(
   p_profile_id uuid,
   p_start_date date,

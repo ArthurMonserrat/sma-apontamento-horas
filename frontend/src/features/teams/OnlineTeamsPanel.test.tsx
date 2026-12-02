@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CorporatePerson } from '../corporate/corporateData'
 import { OnlineTeamsPanel } from './OnlineTeamsPanel'
-import type { OnlineTeam, OnlineTeamService } from './infrastructure/onlineTeamService'
+import type { OnlineTeam, OnlineTeamService, PendingPreregisteredPerson } from './infrastructure/onlineTeamService'
 
 const renato: CorporatePerson = { id: 'renato', name: 'Renato Resende', email: 'renato@x', role: 'colaborador', teamId: null, teamName: null, supervisorId: null, supervisorName: null, jobTitle: null }
 const hugo: CorporatePerson = { id: 'hugo', name: 'Hugo Barbosa', email: 'hugo@x', role: 'colaborador', teamId: null, teamName: null, supervisorId: null, supervisorName: null, jobTitle: null }
@@ -14,6 +14,7 @@ let root: Root
 let container: HTMLDivElement
 let teams: OnlineTeam[]
 let service: OnlineTeamService
+const pendingPatricia: PendingPreregisteredPerson = { id: 'pre-patricia', name: 'Patrícia Costa', email: 'patricia@sma-eng.com.br', jobTitle: 'Estagiário', departmentIds: ['d-projetos'], teamId: null }
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -24,8 +25,10 @@ beforeEach(() => {
   service = {
     listPeopleForTeams: vi.fn(async () => [renato, hugo, hamilton]),
     listTeams: vi.fn(async () => teams),
+    listPendingPreregisteredPeopleForTeams: vi.fn(async () => [pendingPatricia]),
+    listDepartmentsForTeams: vi.fn(async () => [{ id: 'd-projetos', name: 'Projetos' }]),
     saveTeam: vi.fn(async () => {
-      teams = [{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], members: [hamilton, hugo] }]
+      teams = [{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], departmentId: null, members: [hamilton, hugo] }]
       return 't1'
     }),
     deactivateTeam: vi.fn(),
@@ -70,7 +73,7 @@ describe('OnlineTeamsPanel', () => {
   })
 
   it('a diretoria define o cargo de quem está na supervisão e de quem está sem supervisão', async () => {
-    teams = [{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], members: [hamilton] }]
+    teams = [{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], departmentId: null, members: [hamilton] }]
     await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
     expect(container.textContent).toContain('Sem supervisão (1)')
     expect(container.querySelector('select[aria-label="Cargo de Hugo Barbosa"]')).toBeTruthy()
@@ -105,5 +108,19 @@ describe('OnlineTeamsPanel', () => {
     await act(async () => { button('Salvar no banco').click() })
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('Somente a diretoria pode gerenciar supervisões.')
     expect(button('Salvar no banco')).toBeTruthy()
+  })
+
+  it('mostra pré-cadastrados do departamento e envia o vínculo pendente ao salvar', async () => {
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+    await act(async () => { button('Nova supervisão').click() })
+    await act(async () => { setValue(container.querySelector('input[type="text"]')!, 'Projetos S20') })
+    await act(async () => { setValue(container.querySelector('select[aria-label="Departamento da supervisão"]')!, 'd-projetos') })
+    await act(async () => { setValue(container.querySelector('select:not([aria-label="Departamento da supervisão"])')!, 'renato') })
+    expect(container.textContent).toContain('Patrícia Costa')
+    expect(container.textContent).toContain('aguardando primeiro acesso')
+    const pendingBox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((box) => box.closest('label')?.textContent?.includes('Patrícia Costa'))
+    expect(pendingBox).toBeTruthy()
+    await act(async () => { pendingBox!.click(); button('Salvar no banco').click() })
+    expect(service.saveTeam).toHaveBeenCalledWith(expect.objectContaining({ pendingPreregistrationIds: ['pre-patricia'] }))
   })
 })

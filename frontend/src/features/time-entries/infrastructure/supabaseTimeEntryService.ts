@@ -81,6 +81,7 @@ export function timeEntryFromRow(row: Banco1TimeEntryRow): TimeEntry {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastEditReason: row.last_edit_reason ?? undefined,
+    rejectionReason: row.rejection_reason ?? undefined,
     sourceEntryId: row.source_entry_id ?? undefined,
     cancelledAt: row.cancelled_at ?? undefined,
     cancelReason: row.cancel_reason ?? undefined,
@@ -238,7 +239,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     if (filters.contractorNumber) request = request.ilike('contractor_number', `%${escapeLike(filters.contractorNumber)}%`)
     if (filters.activityId) request = request.eq('activity_id', filters.activityId)
     if (filters.funcaoContrato) request = request.ilike('funcao_contrato', `%${escapeLike(filters.funcaoContrato)}%`)
-    if (filters.status) request = filters.status === 'ACTIVE' ? request.neq('status', 'CANCELLED') : request.eq('status', filters.status)
+    if (filters.status) request = filters.status === 'ACTIVE' ? request.neq('status', 'CANCELLED').neq('status', 'REJECTED') : request.eq('status', filters.status)
     const { data, error, count } = await request
       .order('entry_date', { ascending: false })
       .order('created_at', { ascending: false })

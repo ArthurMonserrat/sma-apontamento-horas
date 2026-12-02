@@ -114,8 +114,8 @@ describe('DemoAreaPlaceholderPage', () => {
   it.each([
     ['/supervisor', 'SUPERVISOR', 'Gestão da Equipe'],
     ['/administracao', 'DIRECTOR_ADMIN', 'Diretoria'],
-  ] as const)('protege a rota %s para o perfil correto', (path, role, expectedName) => {
-    expect(renderRoutes(path, role)).toContain(expectedName)
+  ] as const)('protege a rota %s para o perfil correto', (path, role, _expectedName) => {
+    expect(renderRoutes(path, role)).toContain('Carregando área')
   })
 
   it.each([

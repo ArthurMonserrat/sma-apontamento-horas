@@ -1,4 +1,6 @@
 import type { CalendarEvent } from '../types'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { corporateDataError, getCorporateDataClient, isCorporateDataActive } from '../../corporate/corporateData'
 
 export interface CalendarEventService {
   listByRange(collaboratorId: string, startDate: string, endDate: string): Promise<CalendarEvent[]>
@@ -29,4 +31,65 @@ export class DemoCalendarEventService implements CalendarEventService {
   }
 }
 
-export const calendarEventService: CalendarEventService = new DemoCalendarEventService()
+type TimeOffRow = {
+  id: string
+  collaborator_id: string
+  absence_type: string
+  start_date: string
+  end_date: string
+  reason: string
+  status: string
+  decided_by?: string | null
+  created_at: string
+}
+
+function eventType(absenceType: string): CalendarEvent['type'] {
+  return /atestado|m[eé]dico|afastamento/i.test(absenceType) ? 'MEDICAL_LEAVE_FULL' : 'VACATION'
+}
+
+function rowToEvent(row: TimeOffRow): CalendarEvent {
+  return {
+    id: row.id,
+    collaboratorId: row.collaborator_id,
+    type: eventType(row.absence_type),
+    startDate: row.start_date,
+    endDate: row.end_date,
+    title: row.absence_type,
+    source: 'COMPANY',
+    recordedBy: row.decided_by ?? undefined,
+    note: row.reason,
+    createdAt: row.created_at,
+  }
+}
+
+export class SupabaseCalendarEventService implements CalendarEventService {
+  private readonly getClient: () => SupabaseClient | null
+
+  constructor(getClient: () => SupabaseClient | null = getCorporateDataClient) {
+    this.getClient = getClient
+  }
+
+  async listByRange(collaboratorId: string, startDate: string, endDate: string) {
+    const client = this.getClient()
+    if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente.')
+    const { data, error } = await client
+      .from('banco1_time_off_requests')
+      .select('*')
+      .eq('collaborator_id', collaboratorId)
+      .eq('status', 'APPROVED')
+      .lte('start_date', endDate)
+      .gte('end_date', startDate)
+      .order('start_date', { ascending: true })
+    if (error) throw corporateDataError(error, 'Não foi possível carregar as ausências aprovadas.')
+    return ((data ?? []) as TimeOffRow[]).map(rowToEvent)
+  }
+}
+
+const demoCalendarEventService = new DemoCalendarEventService()
+const supabaseCalendarEventService = new SupabaseCalendarEventService()
+
+export const calendarEventService: CalendarEventService = {
+  listByRange: (collaboratorId, startDate, endDate) => (isCorporateDataActive()
+    ? supabaseCalendarEventService
+    : demoCalendarEventService).listByRange(collaboratorId, startDate, endDate),
+}

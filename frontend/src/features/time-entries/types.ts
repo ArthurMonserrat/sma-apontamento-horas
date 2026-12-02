@@ -58,6 +58,7 @@ export interface TimeEntry {
   createdAt: string
   updatedAt: string
   lastEditReason?: string
+  rejectionReason?: string
   sourceEntryId?: string
   cancelledAt?: string
   cancelReason?: string

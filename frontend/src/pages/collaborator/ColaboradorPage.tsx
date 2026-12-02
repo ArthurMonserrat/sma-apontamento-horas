@@ -8,8 +8,23 @@ import { MonthlyCalendar } from '../../features/calendar/MonthlyCalendar'
 import { DayDetails } from '../../features/calendar/DayDetails'
 import { BalancePeriodFilter } from '../../features/calendar/BalancePeriodFilter'
 import { useSession } from '../../features/session/useSession'
-import { useCorporatePerson } from '../../features/corporate/useCorporatePerson'
+import { assignmentFromPerson, useCorporatePerson } from '../../features/corporate/useCorporatePerson'
 import { getCorporateToday, getMonthKey, getMonthRange, isIsoDate } from '../../shared/lib/date'
+
+function OverviewLoadingShell() {
+  return (
+    <div data-overview-shell className="space-y-6" aria-label="Estrutura da Visão geral" aria-busy="true">
+      <p className="text-sm ui-text-muted" aria-live="polite">Carregando os dados do mês…</p>
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Cartões de saldo">
+        {[1, 2, 3, 4].map((card) => <div key={card} className="h-28 animate-pulse rounded-2xl ui-surface-subtle" />)}
+      </section>
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.34fr)]" aria-label="Calendário e detalhes">
+        <div className="h-[25rem] animate-pulse rounded-2xl ui-surface-subtle" />
+        <div className="h-[25rem] animate-pulse rounded-2xl ui-surface-subtle" />
+      </section>
+    </div>
+  )
+}
 
 export function ColaboradorPage() {
   const { profile, session } = useSession()
@@ -63,9 +78,8 @@ export function ColaboradorPage() {
   // Login Microsoft: cargo e supervisão definidos pela diretoria (banco de dados).
   const displayName = corporate ? person?.name ?? session?.name ?? 'Colaborador' : profile?.name ?? 'Colaborador'
   const jobTitle = (corporate ? person?.jobTitle : profile?.jobTitle) || 'Cargo não definido'
-  const contextDescription = dashboard.data
-    ? `${jobTitle} · ${dashboard.data.assignment?.squadName ?? (corporate ? 'Equipe não definida' : 'Squad não definida')} · Supervisão: ${dashboard.data.assignment?.supervisorName || 'não definida'}.`
-    : `${jobTitle} · Carregando contexto profissional.`
+  const assignment = dashboard.data?.assignment ?? (corporate ? assignmentFromPerson(person) : null)
+  const contextDescription = `${jobTitle} · ${assignment?.squadName ?? (corporate ? 'Equipe não definida' : 'Squad não definida')} · Supervisão: ${assignment?.supervisorName || 'não definida'}.`
 
   return (
     <PageContainer
@@ -74,11 +88,11 @@ export function ColaboradorPage() {
       contained={false}
     >
       <div className="space-y-6">
-        {dashboard.isLoading && <p className="rounded-2xl ui-surface p-8 text-center font-semibold ui-text-muted" aria-live="polite">Carregando visão geral…</p>}
         {dashboard.isRefreshing && !dashboard.isLoading && <p className="text-sm ui-text-muted" aria-live="polite">Atualizando o mês…</p>}
         {dashboard.error && <div role="alert" className="ui-alert-danger rounded-2xl p-5"><p>{dashboard.error}</p><button type="button" onClick={() => void dashboard.reload()} className="mt-3 font-bold underline">Tentar novamente</button></div>}
         {rangeError && <p role="alert" className="ui-alert-danger rounded-xl p-4 text-sm font-semibold">{rangeError}</p>}
-        {dashboard.data && !dashboard.isLoading && (
+        {!dashboard.data && !dashboard.error && <OverviewLoadingShell />}
+        {dashboard.data && (
           <>
             <BalancePeriodFilter startDate={range.startDate} endDate={range.endDate} isCustomRange={hasCustomRange} onChange={(field, value) => setRange((current) => ({ ...current, [field]: value }))} onApply={applyRange} onClear={useCalendarMonth} />
             <BalanceSummaryCards

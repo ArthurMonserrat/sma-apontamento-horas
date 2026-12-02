@@ -52,6 +52,7 @@ function SidebarContent({ onNavigate }: SidebarContentProps) {
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-sidebar-text-muted)]">Equipe</p>
               <p className="text-xs font-bold leading-tight">{assignment?.squadName ?? 'Não definida'}</p>
+              <p className="mt-1 text-[10px] leading-tight text-[var(--color-sidebar-text-muted)]">Departamento: {person?.departmentName ?? 'Não definido'}</p>
             </div>
           </div>
         </section>

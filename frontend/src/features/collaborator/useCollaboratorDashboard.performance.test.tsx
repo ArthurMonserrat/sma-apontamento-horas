@@ -6,17 +6,22 @@ import { getMonthKey } from '../../shared/lib/date'
 import { SessionContext } from '../session/sessionContext'
 import type { DemoSession } from '../session/types'
 
-const mocks = vi.hoisted(() => ({ listByRange: vi.fn(), listVersions: vi.fn(), getCurrent: vi.fn() }))
-const { listByRange, listVersions, getCurrent } = mocks
+const mocks = vi.hoisted(() => ({ listByRange: vi.fn(), listVersions: vi.fn(), getCurrent: vi.fn(), listBalanceDays: vi.fn(), getBalanceSummary: vi.fn(), getBalanceStart: vi.fn() }))
+const { listByRange, listVersions, getCurrent, listBalanceDays, getBalanceSummary, getBalanceStart } = mocks
 
 vi.mock('../time-entries', () => ({ timeEntryService: { listByRange: mocks.listByRange } }))
 vi.mock('../workloads/infrastructure/workloadService', () => ({ workloadService: { listVersions: mocks.listVersions, getCurrent: mocks.getCurrent } }))
 vi.mock('../calendar/infrastructure/calendarEventService', () => ({ calendarEventService: { listByRange: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../calendar/infrastructure/holidayProvider', () => ({ holidayProvider: { list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('./infrastructure/balanceDaysService', () => ({ balanceDaysService: { list: mocks.listBalanceDays }, toDailySummary: vi.fn() }))
 vi.mock('../profile/currentAssignment', () => ({ resolveCurrentAssignment: vi.fn().mockResolvedValue(null) }))
-vi.mock('./infrastructure/balanceSummaryService', () => ({ balanceSummaryService: { get: vi.fn().mockResolvedValue(null) } }))
+vi.mock('./infrastructure/balanceSummaryService', () => ({
+  balanceStartService: { get: mocks.getBalanceStart },
+  balanceSummaryService: { get: mocks.getBalanceSummary },
+  requireBalanceAggregate: (value: unknown) => value,
+}))
 
-import { useCollaboratorDashboard } from './useCollaboratorDashboard'
+import { clearDashboardCache, prefetchCollaboratorDashboard, useCollaboratorDashboard } from './useCollaboratorDashboard'
 
 const session: DemoSession = {
   id: 'collaborator-1', name: 'Colaborador', role: 'COLLABORATOR', createdAt: '', explicitLoginAt: '', isDemo: false, version: 2, authProvider: 'supabase',
@@ -45,8 +50,12 @@ describe('cache da Visão geral corporativa', () => {
   let latest: ReturnType<typeof useCollaboratorDashboard> | null
 
   beforeEach(() => {
+    clearDashboardCache()
     listVersions.mockResolvedValue([])
     getCurrent.mockResolvedValue(null)
+    getBalanceStart.mockResolvedValue('2026-12-01')
+    listBalanceDays.mockResolvedValue([])
+    getBalanceSummary.mockResolvedValue({ hasWorkload: false, firstEffectiveDate: null, expectedMinutes: 0, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0, missingMinutes: 0, balanceMinutes: 0, pendingDays: 0 })
     listByRange.mockImplementation(async (_id: string, startDate: string) => startDate === '2026-12-01' ? [entry('2026-12-01')] : [])
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -66,17 +75,35 @@ describe('cache da Visão geral corporativa', () => {
       await flush()
       await flush()
     })
-    const callsBefore = listByRange.mock.calls.length
+    const callsBefore = [listByRange.mock.calls.length, listBalanceDays.mock.calls.length, getBalanceSummary.mock.calls.length]
 
     await act(async () => {
       root.render(<SessionContext.Provider value={{ session, profile: null, isLoading: false, signIn: vi.fn(), signOut: vi.fn() }}><Probe date="2026-12-02" onRender={(value) => { latest = value }} /></SessionContext.Provider>)
       await flush()
     })
 
-    expect(listByRange).toHaveBeenCalledTimes(callsBefore)
+    expect([listByRange.mock.calls.length, listBalanceDays.mock.calls.length, getBalanceSummary.mock.calls.length]).toEqual(callsBefore)
     expect(container.querySelector('output')?.dataset.date).toBe('2026-12-02')
     expect(latest?.isLoading).toBe(false)
     expect(latest?.isRefreshing).toBe(false)
+  })
+
+  it('reaproveita o prefetch do login sem repetir as consultas da Visão geral', async () => {
+    clearDashboardCache()
+    await prefetchCollaboratorDashboard('collaborator-1', true, '2026-12')
+    const callsAfterPrefetch = {
+      entries: listByRange.mock.calls.length,
+      days: listBalanceDays.mock.calls.length,
+      summary: getBalanceSummary.mock.calls.length,
+    }
+
+    await act(async () => {
+      root.render(<SessionContext.Provider value={{ session, profile: null, isLoading: false, signIn: vi.fn(), signOut: vi.fn() }}><Probe date="2026-12-02" onRender={(value) => { latest = value }} /></SessionContext.Provider>)
+      await flush()
+    })
+
+    expect({ entries: listByRange.mock.calls.length, days: listBalanceDays.mock.calls.length, summary: getBalanceSummary.mock.calls.length }).toEqual(callsAfterPrefetch)
+    expect(latest?.isLoading).toBe(false)
   })
 
   it('trocar de mês preserva o calendário anterior enquanto a busca chega', async () => {

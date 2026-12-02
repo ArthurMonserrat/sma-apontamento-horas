@@ -14,21 +14,22 @@ type ProfileSummaryProps = {
   jobTitle?: string | null
   /** Login Microsoft: equipe, supervisor e cargo vêm do banco de dados. */
   managedByCompany?: boolean
+  departmentName?: string | null
 }
 
-export function ProfileSummary({ profile, assignment, jobTitle, managedByCompany = false }: ProfileSummaryProps) {
+export function ProfileSummary({ profile, assignment, jobTitle, managedByCompany = false, departmentName }: ProfileSummaryProps) {
   const items = [
     ['Nome', profile.name],
     ['E-mail', profile.email],
     ['Cargo', (managedByCompany ? jobTitle : jobTitle ?? profile.jobTitle) || 'Não definido'],
+    ...(managedByCompany ? [['Departamento', departmentName || 'Não definido']] : []),
     ['Status', profile.active ? 'Ativo' : 'Inativo'],
     [managedByCompany ? 'Equipe atual' : 'Squad atual', assignment?.squadName ?? 'Não definida'],
     ['Supervisor responsável', assignment?.supervisorName || 'Não definido'],
   ]
 
   return (
-    <section className="space-y-4" aria-labelledby="profile-summary-title">
-      <h2 id="profile-summary-title" className="text-lg font-extrabold ui-heading">Dados profissionais</h2>
+    <section className="space-y-4" aria-label="Resumo dos dados profissionais">
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(([label, value]) => (
           <div key={label} className="rounded-xl ui-surface-subtle p-4">

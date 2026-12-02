@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LocalWorkloadService } from './workloadService'
+import { LocalWorkloadService, SupabaseWorkloadService } from './workloadService'
+import { createFakeSupabase } from '../../corporate/testing/fakeSupabaseClient'
 import type { StorageLike } from '../../../shared/infrastructure/storage/browserStorage'
 
 class MemoryStorage implements StorageLike {
@@ -59,5 +60,50 @@ describe('carga horária administrativa', () => {
 
     await service.createInitial('collaborator-1', 480, '2026-07-20')
     expect(JSON.parse(legacyStorage.getItem('sma:workloads:v1') ?? '{}')).not.toHaveProperty('requests')
+  })
+})
+
+describe('carga efetiva corporativa', () => {
+  it('lista o histórico combinado de cargo e exceções pela RPC protegida', async () => {
+    const fake = createFakeSupabase()
+    fake.rpcs.set('banco1_get_workload_history', () => ({ data: [{
+      id: 'role-history-1', source: 'JOB_TITLE', job_title: 'Engenheiro', effective_from: '2026-10-13', effective_to: null,
+      monday_minutes_target: 480, tuesday_minutes_target: 480, wednesday_minutes_target: 480, thursday_minutes_target: 480, friday_minutes_target: 480,
+    }], error: null }))
+    const service = new SupabaseWorkloadService(() => fake.client)
+
+    await expect(service.listEffectiveHistory('collaborator-1')).resolves.toMatchObject([
+      expect.objectContaining({ source: 'JOB_TITLE', jobTitle: 'Engenheiro', effectiveFrom: '2026-10-13', dailyMinutes: 480 }),
+    ])
+    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_get_workload_history' })
+  })
+
+  it('obtém origem, cargo, minutos e vigência exclusivamente da RPC do banco', async () => {
+    const fake = createFakeSupabase()
+    fake.rpcs.set('banco1_get_balance_days', () => ({ data: [{
+      entry_date: '2026-11-03', workload_defined: true, workload_source: 'JOB_TITLE', job_title: 'Estagiário',
+      effective_from: '2026-10-13', expected_minutes: 360, worked_minutes: 0, regular_minutes: 0,
+      extra_minutes: 0, missing_minutes: 360, balance_minutes: -360, is_future: false, is_holiday: false,
+      absence_type: null, pending: true,
+    }], error: null }))
+    const service = new SupabaseWorkloadService(() => fake.client)
+
+    await expect(service.getEffective('collaborator-1', '2026-11-03')).resolves.toMatchObject({
+      source: 'JOB_TITLE', jobTitle: 'Estagiário', dailyMinutes: 360, effectiveFrom: '2026-10-13',
+    })
+    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_get_balance_days' })
+  })
+
+  it('retorna nulo quando o banco informa que não há carga vigente', async () => {
+    const fake = createFakeSupabase()
+    fake.rpcs.set('banco1_get_balance_days', () => ({ data: [{
+      entry_date: '2026-11-03', workload_defined: false, workload_source: null, job_title: null,
+      effective_from: null, expected_minutes: 0, worked_minutes: 120, regular_minutes: 0,
+      extra_minutes: 0, missing_minutes: 0, balance_minutes: 0, is_future: false, is_holiday: false,
+      absence_type: null, pending: false,
+    }], error: null }))
+    const service = new SupabaseWorkloadService(() => fake.client)
+
+    await expect(service.getEffective('collaborator-1', '2026-11-03')).resolves.toBeNull()
   })
 })

@@ -29,7 +29,7 @@ beforeEach(() => {
 describe('OnlineTeamService', () => {
   it('lista só as supervisões ativas do Banco 1 com supervisor e colaboradores', async () => {
     const teams = await service.listTeams()
-    expect(teams).toEqual([{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], members: [people[2], people[1]] }])
+    expect(teams).toEqual([{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], departmentId: null, members: [people[2], people[1]] }])
   })
 
   it('salva pela função do banco sem repetir pessoas nem incluir o supervisor como membro', async () => {

@@ -254,7 +254,7 @@ export class LocalStorageTimeEntryService implements TimeEntryService {
       .filter((entry) => !filters.contractorNumber || (entry.contractorNumber ?? entry.projectCode).toLocaleLowerCase().includes(filters.contractorNumber.toLocaleLowerCase()))
       .filter((entry) => !filters.activityId || entry.activityId === filters.activityId)
       .filter((entry) => !filters.funcaoContrato || (entry.funcaoContrato ?? '').toLocaleLowerCase().includes(filters.funcaoContrato.toLocaleLowerCase()))
-      .filter((entry) => !filters.status || (filters.status === 'ACTIVE' ? entry.status !== 'CANCELLED' : entry.status === filters.status))
+      .filter((entry) => !filters.status || (filters.status === 'ACTIVE' ? entry.status !== 'CANCELLED' && entry.status !== 'REJECTED' : entry.status === filters.status))
       .sort((left, right) => right.entryDate.localeCompare(left.entryDate) || right.createdAt.localeCompare(left.createdAt))
     const items = entries.slice(offset, offset + pageSize)
     const nextOffset = offset + items.length

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { getCorporateToday } from '../../shared/lib/date'
 import { formatMinutes } from '../time-entries/domain'
 import { workloadService, type WorkloadVersionInput } from './infrastructure/workloadService'
-import type { WorkloadVersion, WorkloadWeekdayMinutes } from './types'
+import type { EffectiveWorkloadHistory, WorkloadVersion, WorkloadWeekdayMinutes } from './types'
 import { WorkloadHistory } from './WorkloadHistory'
+import { getJobTitleLabel } from '../../config/business'
 
-type Collaborator = { id: string; name: string }
+type Collaborator = { id: string; name: string; jobTitle?: string | null }
 type Props = { collaborators: Collaborator[] }
 type DayKey = keyof WorkloadWeekdayMinutes
 
@@ -22,6 +23,7 @@ function toHours(minutes: number) {
 export function WorkloadManagementPanel({ collaborators }: Props) {
   const [selectedId, setSelectedId] = useState(collaborators[0]?.id ?? '')
   const [versions, setVersions] = useState<WorkloadVersion[]>([])
+  const [effectiveHistory, setEffectiveHistory] = useState<EffectiveWorkloadHistory[]>([])
   const [weekdayMinutes, setWeekdayMinutes] = useState<WorkloadWeekdayMinutes>(emptyMinutes)
   const [effectiveFrom, setEffectiveFrom] = useState(getCorporateToday())
   const [isLoading, setLoading] = useState(false)
@@ -36,10 +38,11 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
   useEffect(() => {
     if (selectedId) setLoading(true)
     if (!selectedId) { setVersions([]); setLoading(false); return }
-    void workloadService.listVersions(selectedId).then((loaded) => {
+    void Promise.all([workloadService.listVersions(selectedId), workloadService.listEffectiveHistory(selectedId)]).then(([loaded, history]) => {
       setVersions(loaded)
-      const current = loaded.at(-1)
-      if (current) setWeekdayMinutes(current.weekdayMinutes)
+      setEffectiveHistory(history)
+      const currentException = loaded.at(-1)
+      if (currentException) setWeekdayMinutes(currentException.weekdayMinutes)
     }).catch((loadError) => setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar a carga horária.')).finally(() => setLoading(false))
   }, [selectedId])
 
@@ -62,19 +65,27 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
     try {
       const input: WorkloadVersionInput = { effectiveFrom, weekdayMinutes }
       const saved = await workloadService.saveVersion(selectedId, input)
-      setVersions((current) => [...current, saved].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)))
+      const [nextVersions, nextHistory] = await Promise.all([workloadService.listVersions(selectedId), workloadService.listEffectiveHistory(selectedId)])
+      setVersions(nextVersions.length ? nextVersions : [...versions, saved].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)))
+      setEffectiveHistory(nextHistory)
       setFeedback(`Carga de ${selectedName} salva com vigência em ${effectiveFrom}.`)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar a carga horária.')
     } finally { setSaving(false) }
   }
 
+  const selectedCollaborator = collaborators.find((person) => person.id === selectedId)
+  const today = getCorporateToday()
+  const currentEffective = [...effectiveHistory]
+    .filter((item) => item.effectiveFrom <= today && (!item.effectiveTo || item.effectiveTo >= today))
+    .sort((left, right) => right.effectiveFrom.localeCompare(left.effectiveFrom))[0]
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border ui-border ui-surface p-5" aria-labelledby="workload-management-title">
         <p className="text-xs font-bold uppercase tracking-wider ui-text-subtle">Pré-cadastro e histórico</p>
         <h2 id="workload-management-title" className="mt-1 text-xl font-extrabold ui-heading">Cargas horárias da equipe</h2>
-        <p className="mt-2 text-sm leading-6 ui-text-muted">Defina os minutos de segunda a sexta. Sábado, domingo e feriados têm jornada prevista zero e nunca bloqueiam apontamentos.</p>
+        <p className="mt-2 text-sm leading-6 ui-text-muted">A carga padrão vem do cargo definido pela diretoria. Use esta tela somente para registrar uma exceção individual com vigência; sábado, domingo e feriados têm jornada prevista zero e nunca bloqueiam apontamentos.</p>
         {collaborators.length === 0 ? <p className="mt-5 rounded-xl ui-surface-subtle p-4 text-sm font-semibold ui-text-muted">Nenhum colaborador disponível na equipe.</p> : (
           <>
             <label className="mt-5 block max-w-xl text-sm font-bold ui-text">Colaborador
@@ -84,6 +95,12 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
             </label>
             {isLoading ? <p className="mt-5 text-sm ui-text-muted">Carregando histórico…</p> : (
               <>
+                <section className="mt-5 rounded-xl border ui-border ui-surface-subtle p-4" aria-label="Carga efetiva atual">
+                  <p className="text-xs font-bold uppercase tracking-wider ui-text-subtle">Carga efetiva atual</p>
+                  <p className="mt-2 text-lg font-extrabold ui-heading">{getJobTitleLabel(currentEffective?.jobTitle ?? selectedCollaborator?.jobTitle ?? null)}</p>
+                  <p className="mt-1 text-sm ui-text-muted">{currentEffective ? `${formatMinutes(currentEffective.dailyMinutes)} por dia útil · ${currentEffective.source === 'JOB_TITLE' ? 'derivada do cargo' : 'exceção individual'} · vigente desde ${currentEffective.effectiveFrom}` : 'Sem carga efetiva definida para hoje.'}</p>
+                </section>
+                <h3 className="mt-6 text-sm font-extrabold ui-heading">Registrar exceção individual</h3>
                 <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
                   {days.map(([day, label]) => {
                     const parts = toHours(weekdayMinutes[day])
@@ -99,7 +116,7 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
           </>
         )}
       </section>
-      {selectedId && <WorkloadHistory versions={versions} />}
+      {selectedId && <WorkloadHistory versions={versions} effectiveHistory={effectiveHistory} />}
     </div>
   )
 }
