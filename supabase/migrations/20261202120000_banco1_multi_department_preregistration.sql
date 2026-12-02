@@ -591,7 +591,7 @@ begin
   end;
 
   update public.profiles
-  set full_name = btrim(registration.full_name), job_title = registration.job_title, role = next_role, updated_at = now()
+  set full_name = btrim(registration.full_name), job_title = registration.job_title, role = next_role::public.app_role, updated_at = now()
   where id = p_profile_id;
   insert into public.profile_module_access (profile_id, module, role, active, granted_by)
   values (p_profile_id, 'BANCO_1', next_role, true, auth.uid()::text)
@@ -675,7 +675,7 @@ begin
   profile_name := coalesce(nullif(btrim(preregistration.full_name), ''), azure_name);
   begin
     insert into public.profiles (id, email, full_name, role, active, job_title)
-    values (auth_user.id, normalized_email, profile_name, coalesce(preregistration.requested_role, 'colaborador'), true, preregistration.job_title)
+    values (auth_user.id, normalized_email, profile_name, coalesce(preregistration.requested_role, 'colaborador')::public.app_role, true, preregistration.job_title)
     on conflict (id) do nothing;
     get diagnostics inserted_count = row_count;
     select id into new_profile_id from public.profiles where id = auth_user.id;
