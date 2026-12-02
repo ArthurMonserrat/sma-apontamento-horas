@@ -680,6 +680,8 @@ begin
     get diagnostics inserted_count = row_count;
     select id into new_profile_id from public.profiles where id = auth_user.id;
   exception when unique_violation then
+    insert into private.corporate_provisioning_audit (auth_user_id, preapproval_email, outcome, reason)
+    values (auth_user.id, normalized_email, 'denied', 'profile_email_collision');
     return;
   end;
 
