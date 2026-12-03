@@ -1,4 +1,5 @@
 import { getMonthKey } from '../../shared/lib/date'
+import { invalidateDashboardCache } from './dashboardCacheStore'
 
 export type DashboardInvalidation = {
   collaboratorId: string
@@ -16,5 +17,6 @@ export function subscribeDashboardInvalidation(listener: Listener) {
 export function notifyDashboardInvalidation(collaboratorId: string, dates: string[]) {
   const monthKeys = [...new Set(dates.filter(Boolean).map(getMonthKey))]
   const event = { collaboratorId, monthKeys }
+  invalidateDashboardCache(event)
   for (const listener of listeners) listener(event)
 }
