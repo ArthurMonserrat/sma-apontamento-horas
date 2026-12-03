@@ -3,6 +3,7 @@ import { createFakeSupabase, type FakeSupabase } from '../../corporate/testing/f
 import type { CreateTimeEntryData } from '../types'
 import { BANCO1_TIME_ENTRIES_TABLE, SupabaseTimeEntryService } from './supabaseTimeEntryService'
 import { RuntimeTimeEntryService, type TimeEntryService } from './timeEntryService'
+import { subscribeDashboardInvalidation } from '../../collaborator/dashboardCacheEvents'
 
 const ME = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
@@ -137,6 +138,22 @@ describe('SupabaseTimeEntryService', () => {
     expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelReason: 'Lançado errado', version: 2 })
     expect(cancelled.cancelledAt).toBeTruthy()
     await expect(service.cancel(ME, created.id, 2, 'De novo')).rejects.toThrow('já está cancelado')
+  })
+
+  it('invalida calendário, saldo e histórico em cada mutação remota', async () => {
+    const events: string[][] = []
+    const unsubscribe = subscribeDashboardInvalidation((event) => events.push(event.monthKeys))
+    const created = await service.create(ME, baseData)
+    const updated = await service.update(ME, created.id, 1, { ...baseData, entryDate: '2026-10-27' }, 'Ajuste')
+    await service.duplicate(ME, updated.id, 2, { entryDate: '2026-11-02' })
+    await service.cancel(ME, updated.id, 2, 'Cancelamento de teste')
+    unsubscribe()
+    expect(events).toEqual([
+      ['2026-10'],
+      ['2026-10'],
+      ['2026-11'],
+      ['2026-10'],
+    ])
   })
 
   it('não deixa editar apontamento de outra pessoa', async () => {
