@@ -97,6 +97,7 @@ export function createFakeSupabase(): FakeSupabase {
       neq(column: string, value: unknown) { filters.push((row) => row[column] !== value); return api },
       gte(column: string, value: string) { filters.push((row) => String(row[column]) >= value); return api },
       lte(column: string, value: string) { filters.push((row) => String(row[column]) <= value); return api },
+      is(column: string, value: unknown) { filters.push((row) => row[column] === value); return api },
       ilike(column: string, pattern: string) {
         const needle = pattern.replace(/^%|%$/g, '').replace(/\\(.)/g, '$1').toLowerCase()
         filters.push((row) => String(row[column] ?? '').toLowerCase().includes(needle)); return api

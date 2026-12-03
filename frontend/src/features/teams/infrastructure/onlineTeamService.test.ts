@@ -5,9 +5,10 @@ import { OnlineTeamService } from './onlineTeamService'
 
 const people: CorporatePerson[] = [
   { id: 'renato', name: 'Renato Resende', email: 'r@x', role: 'supervisor', teamId: null, teamName: null, supervisorId: null, supervisorName: null, jobTitle: null },
-  { id: 'hugo', name: 'Hugo Barbosa', email: 'h@x', role: 'colaborador', teamId: 't1', teamName: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', jobTitle: null },
+  { id: 'hugo', name: 'Hugo Barbosa', email: 'h@x', role: 'supervisor', teamId: 't1', teamName: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', jobTitle: null },
   { id: 'hamilton', name: 'Hamilton Junior', email: 'j@x', role: 'colaborador', teamId: 't1', teamName: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', jobTitle: null },
 ]
+const pendingSupervisor = { id: 'pre-supervisor', name: 'Vinícius Simões Passos', email: 'vinicius@sma-eng.com.br', jobTitle: 'Supervisor', departmentIds: ['d-projetos'], teamId: null, requestedRole: 'supervisor' as const }
 
 let fake: FakeSupabase
 let service: OnlineTeamService
@@ -22,6 +23,7 @@ beforeEach(() => {
     { id: 't2', name: 'Banco 2', supervisor_id: null, module: 'BANCO_2', active: true },
   ])
   fake.rpcs.set('banco1_save_team', () => ({ data: 't1', error: null }))
+  fake.rpcs.set('banco1_save_team_directory', () => ({ data: 't1', error: null }))
   fake.rpcs.set('banco1_deactivate_team', () => ({ data: null, error: null }))
   service = new OnlineTeamService({ getClient: () => fake.client, listPeople: async () => people, onChanged })
 })
@@ -29,12 +31,12 @@ beforeEach(() => {
 describe('OnlineTeamService', () => {
   it('lista só as supervisões ativas do Banco 1 com supervisor e colaboradores', async () => {
     const teams = await service.listTeams()
-    expect(teams).toEqual([{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], departmentId: null, members: [people[2], people[1]] }])
+    expect(teams).toEqual([{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], supervisorPreregistrationId: null, coSupervisorPreregistrationIds: [], departmentId: null, members: [people[2], people[1]] }])
   })
 
   it('salva pela função do banco sem repetir pessoas nem incluir o supervisor como membro', async () => {
-    await expect(service.saveTeam({ name: 'S12 - RENATO', supervisorId: 'renato', memberIds: ['hugo', 'hamilton', 'hugo', 'renato'] })).resolves.toBe('t1')
-    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_save_team', payload: { team_id: null, team_name: 'S12 - RENATO', supervisor: 'renato', member_ids: ['hugo', 'hamilton'], co_supervisor_ids: [] } })
+    await expect(service.saveTeam({ name: 'S12 - RENATO', supervisorId: 'renato', memberIds: ['hugo', 'hamilton', 'hugo', 'renato'], departmentId: 'd-projetos' })).resolves.toBe('t1')
+    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_save_team_directory', payload: { p_team_id: null, p_team_name: 'S12 - RENATO', p_supervisor_id: 'renato', p_member_ids: ['hugo', 'hamilton'], p_co_supervisor_ids: [], p_team_department_id: 'd-projetos', p_member_preregistration_ids: [] } })
     expect(onChanged).toHaveBeenCalled()
   })
 
@@ -46,9 +48,9 @@ describe('OnlineTeamService', () => {
 
   it('mostra a mensagem do banco quando não é diretoria', async () => {
     fake.failNext({ code: '42501', message: 'Somente a diretoria pode gerenciar supervisões.' })
-    await expect(service.saveTeam({ name: 'X', supervisorId: 'renato', memberIds: [] })).rejects.toThrow('Somente a diretoria pode gerenciar supervisões.')
+    await expect(service.saveTeam({ name: 'X', supervisorId: 'renato', memberIds: [], departmentId: 'd-projetos' })).rejects.toThrow('Somente a diretoria pode gerenciar supervisões.')
     fake.failNext({ code: '23505', message: 'Já existe uma supervisão com esse nome.' })
-    await expect(service.saveTeam({ name: 'X', supervisorId: 'renato', memberIds: [] })).rejects.toThrow('Já existe uma supervisão com esse nome.')
+    await expect(service.saveTeam({ name: 'X', supervisorId: 'renato', memberIds: [], departmentId: 'd-projetos' })).rejects.toThrow('Já existe uma supervisão com esse nome.')
   })
 
   it('desativa pela função do banco', async () => {
@@ -74,7 +76,16 @@ describe('OnlineTeamService - supervisores adicionais', () => {
     fake.tables.set('team_supervisors', [{ team_id: 't1', profile_id: 'hamilton', module: 'BANCO_1' }])
     const [team] = await service.listTeams()
     expect(team).toMatchObject({ coSupervisorIds: ['hamilton'], coSupervisorNames: ['Hamilton Junior'] })
-    await service.saveTeam({ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: ['hamilton', 'hamilton', 'renato'], memberIds: ['hugo', 'hamilton'] })
-    expect(fake.calls.at(-1)).toMatchObject({ payload: { team_id: 't1', member_ids: ['hugo'], co_supervisor_ids: ['hamilton'] } })
+    await service.saveTeam({ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: ['hamilton', 'hamilton', 'renato'], memberIds: ['hugo', 'hamilton'], departmentId: 'd-projetos' })
+    expect(fake.calls.at(-1)).toMatchObject({ payload: { p_team_id: 't1', p_member_ids: ['hugo'], p_co_supervisor_ids: ['hamilton'] } })
+  })
+
+  it('carrega o papel dos pré-cadastros e envia supervisor pendente no RPC atômico', async () => {
+    fake.tables.set('banco1_collaborator_preregistrations', [{ id: 'pre-supervisor', corporate_email: pendingSupervisor.email, full_name: pendingSupervisor.name, job_title: pendingSupervisor.jobTitle, department_id: 'd-projetos', team_id: null, status: 'PENDING', requested_role: 'supervisor' }])
+    fake.tables.set('banco1_preregistration_department_links', [{ preregistration_id: 'pre-supervisor', department_id: 'd-projetos', active: true, effective_to: null }])
+    const pending = await service.listPendingPreregisteredPeopleForTeams()
+    expect(pending).toEqual([pendingSupervisor])
+    await service.saveTeam({ name: 'S20', supervisorId: 'prereg:pre-supervisor', memberIds: [], departmentId: 'd-projetos' })
+    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_save_team_directory', payload: { p_supervisor_id: null, p_supervisor_preregistration_id: 'pre-supervisor', p_team_department_id: 'd-projetos' } })
   })
 })
