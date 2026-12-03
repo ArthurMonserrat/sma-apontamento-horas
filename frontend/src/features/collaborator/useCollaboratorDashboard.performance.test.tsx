@@ -89,7 +89,7 @@ describe('cache da Visão geral corporativa', () => {
     expect(latest?.isRefreshing).toBe(false)
   })
 
-  it('reaproveita o prefetch do login sem repetir as consultas da Visão geral', async () => {
+  it('reaproveita o prefetch do login e revalida o mês em segundo plano', async () => {
     clearDashboardCache()
     await prefetchCollaboratorDashboard('collaborator-1', true, '2026-12')
     const callsAfterPrefetch = {
@@ -103,7 +103,9 @@ describe('cache da Visão geral corporativa', () => {
       await flush()
     })
 
-    expect({ entries: listByRange.mock.calls.length, days: listBalanceDays.mock.calls.length, summary: getBalanceSummary.mock.calls.length }).toEqual(callsAfterPrefetch)
+    expect(listByRange.mock.calls.length).toBeGreaterThan(callsAfterPrefetch.entries)
+    expect(listBalanceDays.mock.calls.length).toBeGreaterThan(callsAfterPrefetch.days)
+    expect(getBalanceSummary.mock.calls.length).toBeGreaterThan(callsAfterPrefetch.summary)
     expect(latest?.isLoading).toBe(false)
   })
 
@@ -149,5 +151,31 @@ describe('cache da Visão geral corporativa', () => {
     })
     expect(listByRange.mock.calls.length).toBeGreaterThan(callsBefore)
     expect(latest?.isLoading).toBe(false)
+  })
+
+  it('Visão geral → Novo apontamento → salvar → voltar: mostra cache e revalida sem recarregar', async () => {
+    await act(async () => {
+      root.render(<SessionContext.Provider value={{ session, profile: null, isLoading: false, signIn: vi.fn(), signOut: vi.fn() }}><Probe date="2026-12-03" onRender={(value) => { latest = value }} /></SessionContext.Provider>)
+      await flush(); await flush()
+    })
+    const callsBefore = listByRange.mock.calls.length
+    await act(async () => { root.render(<></>); await flush() })
+    let finishSave!: (rows: ReturnType<typeof entry>[]) => void
+    const savedRows = new Promise<ReturnType<typeof entry>[]>((resolve) => { finishSave = resolve })
+    listByRange.mockImplementation((_id: string, startDate: string) => startDate === '2026-12-01' ? savedRows : Promise.resolve([]))
+    notifyDashboardInvalidation('collaborator-1', ['2026-12-03'])
+
+    await act(async () => {
+      root.render(<SessionContext.Provider value={{ session, profile: null, isLoading: false, signIn: vi.fn(), signOut: vi.fn() }}><Probe date="2026-12-03" onRender={(value) => { latest = value }} /></SessionContext.Provider>)
+      await flush()
+    })
+
+    expect(listByRange.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(latest?.data?.selectedEntries).toHaveLength(0)
+    expect(latest?.isLoading).toBe(false)
+
+    await act(async () => { finishSave([entry('2026-12-01'), entry('2026-12-03')]); await flush(); await flush() })
+    expect(latest?.data?.selectedEntries).toHaveLength(1)
+    expect(latest?.data?.selectedEntries[0]?.details).toBe('')
   })
 })

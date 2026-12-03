@@ -23,7 +23,8 @@ import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
 import { balanceStartService, balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from './infrastructure/balanceSummaryService'
 import { balanceDaysService, toDailySummary, type BalanceDay } from './infrastructure/balanceDaysService'
-import { subscribeDashboardInvalidation, type DashboardInvalidation } from './dashboardCacheEvents'
+import { subscribeDashboardInvalidation } from './dashboardCacheEvents'
+import { dashboardCacheFor, invalidateDashboardCache } from './dashboardCacheStore'
 
 type DashboardData = {
   monthSummary: PeriodSummary
@@ -72,41 +73,7 @@ type DashboardCache = {
   periods: Map<string, PeriodSummary>
 }
 
-const dashboardCaches = new Map<string, DashboardCache>()
-
-function createDashboardCache(): DashboardCache {
-  return { context: null, contextPromise: null, months: new Map(), monthPromises: new Map(), periods: new Map() }
-}
-
-function dashboardCacheFor(contextKey: string) {
-  const existing = dashboardCaches.get(contextKey)
-  if (existing) return existing
-  const created = createDashboardCache()
-  dashboardCaches.set(contextKey, created)
-  return created
-}
-
-export function clearDashboardCache() {
-  dashboardCaches.clear()
-}
-
-function invalidateDashboardCache(event: DashboardInvalidation) {
-  for (const [key, cache] of dashboardCaches) {
-    if (!key.startsWith(`${event.collaboratorId}:`)) continue
-    cache.context = null
-    cache.contextPromise = null
-    cache.periods.clear()
-    if (event.monthKeys.length === 0) {
-      cache.months.clear()
-      cache.monthPromises.clear()
-    } else {
-      for (const monthKey of event.monthKeys) {
-        cache.months.delete(monthKey)
-        cache.monthPromises.delete(monthKey)
-      }
-    }
-  }
-}
+export { clearDashboardCache } from './dashboardCacheStore'
 
 function periodCacheKey(startDate?: string, endDate?: string) {
   return startDate && endDate ? `${startDate}:${endDate}` : 'month'
@@ -227,7 +194,7 @@ async function loadMonthFromCache(cache: DashboardCache, context: DashboardConte
 
 export async function prefetchCollaboratorDashboard(collaboratorId: string, corporate: boolean, monthKey = getMonthKey(getCorporateToday())) {
   const contextKey = `${collaboratorId}:${corporate ? 'corporate' : 'local'}`
-  const cache = dashboardCacheFor(contextKey)
+  const cache = dashboardCacheFor<DashboardContext, MonthSnapshot, PeriodSummary>(contextKey)
   const context = await loadContextFromCache(cache, collaboratorId, corporate)
   await loadMonthFromCache(cache, context, monthKey, corporate)
   const monthRange = getMonthRange(monthKey)
@@ -430,28 +397,26 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
       setState({ data: null, isLoading: false, isRefreshing: false, error: 'Sessão do colaborador não encontrada.' })
       return
     }
-    const cache = dashboardCacheFor(contextKey)
-    if (force) {
-      cache.months.delete(monthKey)
-      cache.monthPromises.delete(monthKey)
-      cache.periods.clear()
-    }
+    const cache = dashboardCacheFor<DashboardContext, MonthSnapshot, PeriodSummary>(contextKey)
     const cachedMonth = cache.months.get(monthKey)
     const cachedContext = cache.context
-    if (cachedMonth && cachedContext && !force) {
+    if (cachedMonth && cachedContext) {
       const cachedPeriod = periodStart && periodEnd ? cache.periods.get(periodCacheKey(periodStart, periodEnd)) : cachedMonth.monthSummary
       setState((current) => ({
         data: buildDashboardDataFromCache(cachedContext, cachedMonth, cachedPeriod ?? current.data?.filteredSummary ?? cachedMonth.monthSummary, selectedDateRef.current),
         isLoading: false,
-        isRefreshing: true,
+        isRefreshing: force,
         error: null,
       }))
     } else {
       setState((current) => ({ ...current, isLoading: !current.data, isRefreshing: true, error: null }))
     }
+    if (force) { cache.context = null; cache.contextPromise = null; cache.periods.clear() }
     try {
       const context = await loadContextFromCache(cache, collaboratorId, corporate)
+      cache.staleContext = false
       const month = await loadMonthFromCache(cache, context, monthKey, corporate, force)
+      cache.staleMonths.delete(monthKey)
       const filteredSummary = await loadPeriodSummary({ context, month, periodStart, periodEnd, corporate })
       if (periodStart && periodEnd) cache.periods.set(periodCacheKey(periodStart, periodEnd), filteredSummary)
       const data = buildDashboardDataFromCache(context, month, filteredSummary, selectedDateRef.current)
@@ -479,7 +444,7 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
     }
   }, [collaboratorId, contextKey, corporate, monthKey, periodEnd, periodStart])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
   useEffect(() => {
     if (!collaboratorId) return
     return subscribeDashboardInvalidation((event) => {
@@ -489,7 +454,7 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
     })
   }, [collaboratorId, load])
   useEffect(() => {
-    const cache = dashboardCacheFor(contextKey)
+    const cache = dashboardCacheFor<DashboardContext, MonthSnapshot, PeriodSummary>(contextKey)
     if (!cache.context) return
     const month = cache.months.get(monthKey)
     if (!month) return
