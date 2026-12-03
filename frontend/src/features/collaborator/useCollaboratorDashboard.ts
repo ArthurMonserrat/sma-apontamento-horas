@@ -23,6 +23,7 @@ import { isCorporateSession } from '../session/sessionActor'
 import { getFirstWorkloadDate } from '../workloads/domain'
 import { balanceStartService, balanceSummaryService, requireBalanceAggregate, type BalanceAggregate } from './infrastructure/balanceSummaryService'
 import { balanceDaysService, toDailySummary, type BalanceDay } from './infrastructure/balanceDaysService'
+import { subscribeDashboardInvalidation, type DashboardInvalidation } from './dashboardCacheEvents'
 
 type DashboardData = {
   monthSummary: PeriodSummary
@@ -87,6 +88,24 @@ function dashboardCacheFor(contextKey: string) {
 
 export function clearDashboardCache() {
   dashboardCaches.clear()
+}
+
+function invalidateDashboardCache(event: DashboardInvalidation) {
+  for (const [key, cache] of dashboardCaches) {
+    if (!key.startsWith(`${event.collaboratorId}:`)) continue
+    cache.context = null
+    cache.contextPromise = null
+    cache.periods.clear()
+    if (event.monthKeys.length === 0) {
+      cache.months.clear()
+      cache.monthPromises.clear()
+    } else {
+      for (const monthKey of event.monthKeys) {
+        cache.months.delete(monthKey)
+        cache.monthPromises.delete(monthKey)
+      }
+    }
+  }
 }
 
 function periodCacheKey(startDate?: string, endDate?: string) {
@@ -461,6 +480,14 @@ export function useCollaboratorDashboard(selectedDate: string, monthKey: string,
   }, [collaboratorId, contextKey, corporate, monthKey, periodEnd, periodStart])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (!collaboratorId) return
+    return subscribeDashboardInvalidation((event) => {
+      if (event.collaboratorId !== collaboratorId) return
+      invalidateDashboardCache(event)
+      void load(true)
+    })
+  }, [collaboratorId, load])
   useEffect(() => {
     const cache = dashboardCacheFor(contextKey)
     if (!cache.context) return

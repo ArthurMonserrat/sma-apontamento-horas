@@ -22,6 +22,7 @@ vi.mock('./infrastructure/balanceSummaryService', () => ({
 }))
 
 import { clearDashboardCache, prefetchCollaboratorDashboard, useCollaboratorDashboard } from './useCollaboratorDashboard'
+import { notifyDashboardInvalidation } from './dashboardCacheEvents'
 
 const session: DemoSession = {
   id: 'collaborator-1', name: 'Colaborador', role: 'COLLABORATOR', createdAt: '', explicitLoginAt: '', isDemo: false, version: 2, authProvider: 'supabase',
@@ -133,5 +134,20 @@ describe('cache da Visão geral corporativa', () => {
     })
     expect(container.querySelector('output')?.dataset.month).toBe('2027-02-01')
     expect(latest?.isRefreshing).toBe(false)
+  })
+
+  it('atualiza a visão geral após uma mutação sem recarregar a página', async () => {
+    await act(async () => {
+      root.render(<SessionContext.Provider value={{ session, profile: null, isLoading: false, signIn: vi.fn(), signOut: vi.fn() }}><Probe date="2026-12-01" onRender={(value) => { latest = value }} /></SessionContext.Provider>)
+      await flush()
+      await flush()
+    })
+    const callsBefore = listByRange.mock.calls.length
+    await act(async () => {
+      notifyDashboardInvalidation('collaborator-1', ['2026-12-01'])
+      await flush()
+    })
+    expect(listByRange.mock.calls.length).toBeGreaterThan(callsBefore)
+    expect(latest?.isLoading).toBe(false)
   })
 })

@@ -17,6 +17,7 @@ import type {
   TimeEntryService,
 } from './timeEntryService'
 import { normalizeCreateData } from './timeEntryValidation'
+import { notifyDashboardInvalidation } from '../../collaborator/dashboardCacheEvents'
 
 export const BANCO1_TIME_ENTRIES_TABLE = 'banco1_time_entries'
 
@@ -300,6 +301,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       .sort((left, right) => left.entryDate.localeCompare(right.entryDate))
     if (created.length === 0) throw new Error('O banco de dados não confirmou o apontamento.')
     this.invalidateRangeCache(collaboratorId)
+    notifyDashboardInvalidation(collaboratorId, dates)
     await Promise.all(created.map((entry) => this.record('TIME_ENTRY_CREATED', collaboratorId, entry, { newValue: entry })))
     return created[0]
   }
@@ -327,6 +329,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const updated = timeEntryFromRow(row)
     this.invalidateRangeCache(collaboratorId)
+    notifyDashboardInvalidation(collaboratorId, [current.entryDate, updated.entryDate])
     await this.record('TIME_ENTRY_EDITED', collaboratorId, updated, { previousValue: current, newValue: updated, justification: editReason })
     return updated
   }
@@ -363,6 +366,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     if (!row) throw new Error('O banco de dados não confirmou o apontamento duplicado.')
     const duplicate = timeEntryFromRow(row)
     this.invalidateRangeCache(collaboratorId)
+    notifyDashboardInvalidation(collaboratorId, [duplicate.entryDate])
     await this.record('TIME_ENTRY_DUPLICATED', collaboratorId, duplicate, { relatedEntityId: entry.id, newValue: duplicate })
     return duplicate
   }
@@ -387,6 +391,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const cancelled = timeEntryFromRow(row)
     this.invalidateRangeCache(collaboratorId)
+    notifyDashboardInvalidation(collaboratorId, [cancelled.entryDate])
     await this.record('TIME_ENTRY_CANCELLED', collaboratorId, cancelled, { previousValue: current, newValue: cancelled, justification: cancelReason })
     return cancelled
   }
