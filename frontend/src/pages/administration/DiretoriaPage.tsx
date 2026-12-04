@@ -17,8 +17,6 @@ import type { Squad } from '../../features/squads/types'
 import { ManagerCalendar } from '../../features/calendar/ManagerCalendar'
 import { formatMinutes } from '../../features/time-entries/domain'
 import { useTour } from '../../app/providers/tourContext'
-import { workloadService, type WorkloadVersionsByCollaborator } from '../../features/workloads/infrastructure/workloadService'
-import { OrganizationManagementPanel } from '../../features/organization/OrganizationManagementPanel'
 
 type DiretoriaEntry = {
   id: string
@@ -94,9 +92,9 @@ export function DiretoriaPage() {
   const [entries, setEntries] = useState<DiretoriaEntry[]>([])
   const [escalatedEntries, setEscalatedEntries] = useState<SupervisorPendingEntry[]>([])
   const [managerEntries, setManagerEntries] = useState<SupervisorPendingEntry[]>([])
-  const [managerSquads, setManagerSquads] = useState<Array<Pick<Squad, 'id' | 'name'>>>([])
-  const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; squadId: string | null }>>([])
-  const [managerWorkloads, setManagerWorkloads] = useState<WorkloadVersionsByCollaborator>({})
+  const [managerSquads, setManagerSquads] = useState<Array<Pick<Squad, 'id' | 'name'> & { departmentId: string | null; profileIds: string[] }>>([])
+  const [managerDepartments, setManagerDepartments] = useState<Array<{ id: string; name: string }>>([])
+  const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; squadId: string | null; teamIds: string[]; departmentIds: string[] }>>([])
   const currentMonth = getMonthKey(new Date().toISOString().slice(0, 10))
   const corporate = isCorporateDataActive()
 
@@ -118,28 +116,32 @@ export function DiretoriaPage() {
   useEffect(() => {
     let active = true
     const loadTeams = isCorporateDataActive()
-      ? onlineTeamService.listTeams().then((teams) => ({
-          squads: teams.map(({ id, name }) => ({ id, name })),
-          collaborators: teams.flatMap((team) => team.members.map((member) => ({ id: member.id, name: member.name, squadId: team.id }))),
-        }))
-      : squadService.listActive().then((squads) => ({ squads: squads.map(({ id, name }) => ({ id, name })), collaborators: [] }))
+      ? Promise.all([onlineTeamService.listPeopleForTeams(), onlineTeamService.listPendingPreregisteredPeopleForTeams(), onlineTeamService.listDepartmentsForTeams()]).then(async ([people, pending, departments]) => {
+          const teams = await onlineTeamService.listTeams(people, pending)
+          return {
+            squads: teams.map((team) => ({ id: team.id, name: team.name, departmentId: team.departmentId, profileIds: [team.supervisorId, ...team.coSupervisorIds, ...team.members.map((member) => member.id)].filter((id): id is string => Boolean(id)) })),
+            departments,
+            collaborators: people.map((person) => {
+              const teamIds = teams.filter((team) => team.members.some((member) => member.id === person.id) || team.supervisorId === person.id || team.coSupervisorIds.includes(person.id)).map((team) => team.id)
+              return { id: person.id, name: person.name, squadId: teamIds[0] ?? null, teamIds, departmentIds: person.departmentIds ?? [] }
+            }),
+          }
+        })
+      : squadService.listActive().then((squads) => ({ squads: squads.map(({ id, name }) => ({ id, name, departmentId: null, profileIds: [] })), collaborators: [], departments: [] }))
     void Promise.all([supervisorService.listEntries(), loadTeams])
       .then(([loadedEntries, loadedTeams]) => {
         if (!active) return
         setManagerEntries(loadedEntries)
         setManagerSquads(loadedTeams.squads)
+        setManagerDepartments('departments' in loadedTeams ? loadedTeams.departments : [])
         setManagerCollaborators(loadedTeams.collaborators)
-        return workloadService.listVersionsForCollaborators(loadedTeams.collaborators.map((collaborator) => collaborator.id)).catch(() => ({}))
-      })
-      .then((loadedWorkloads) => {
-        if (active && loadedWorkloads) setManagerWorkloads(loadedWorkloads)
       })
       .catch(() => {
         if (!active) return
         setManagerEntries([])
         setManagerSquads([])
+        setManagerDepartments([])
         setManagerCollaborators([])
-        setManagerWorkloads({})
       })
     return () => { active = false }
   }, [])
@@ -196,13 +198,11 @@ export function DiretoriaPage() {
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores da diretoria">
               <SummaryCard label="Total de Horas Apontadas (Mês)" value={totalMonthHours > 0 ? totalMonthHours.toFixed(1) : corporate ? '0' : '298'} helper="Horas consolidadas no mês atual" />
               <SummaryCard label="Projetos Ativos" value={activeProjects || (corporate ? 0 : 3)} helper="Projetos com apontamentos registrados" />
-              <SummaryCard label="Apontamentos Registrados" value={entries.length} helper={corporate ? 'Base no banco de dados' : 'Base persistida em localStorage'} />
+              <SummaryCard label="Apontamentos Registrados" value={entries.length} helper={corporate ? 'Dados sincronizados' : 'Base persistida em localStorage'} />
               <SummaryCard label="Pendências Gerais" value={managerEntries.filter((entry) => entry.status === 'PENDING').length} helper="Apontamentos aguardando decisão" />
             </section>
 
             <EscalatedApprovals entries={escalatedEntries} directorId={session?.id ?? 'diretoria'} onApproved={() => { void diretoriaService.listEscalatedEntries().then(setEscalatedEntries) }} />
-
-            {corporate && <OrganizationManagementPanel />}
 
             <section className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm" aria-labelledby="project-allocation-title">
               <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -210,10 +210,10 @@ export function DiretoriaPage() {
                   <p className="ui-eyebrow text-xs font-bold uppercase tracking-[0.16em]">Dashboard</p>
                   <h2 id="project-allocation-title" className="mt-1 text-xl font-extrabold text-[var(--color-text)]">Alocação de Tempo por Projeto</h2>
                 </div>
-                <p className="text-sm text-[var(--color-text-muted)]">{corporate ? 'Dados do banco de dados' : entries.length > 0 ? 'Dados reais do localStorage' : 'Dados corporativos para aprovação visual'}</p>
+                <p className="text-sm text-[var(--color-text-muted)]">{corporate ? 'Dados sincronizados' : entries.length > 0 ? 'Dados reais do localStorage' : 'Dados corporativos para aprovação visual'}</p>
               </div>
               {corporate && projectHours.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm font-semibold text-[var(--color-text-muted)]">Nenhum apontamento no banco de dados ainda.</p>
+                <p className="rounded-xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm font-semibold text-[var(--color-text-muted)]">Nenhum apontamento registrado ainda.</p>
               ) : <div className="h-[320px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={projectHours} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
@@ -234,7 +234,7 @@ export function DiretoriaPage() {
               entries={managerEntries}
               collaborators={managerCollaborators}
               squads={managerSquads}
-              workloadsByCollaborator={managerWorkloads}
+              departments={managerDepartments}
               role="DIRECTOR_ADMIN"
             />
           </div>

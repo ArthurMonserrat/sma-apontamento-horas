@@ -12,6 +12,6 @@ describe('saldo acumulado agregado', () => {
 
   it('não calcula localmente quando a RPC ainda não existe', async () => {
     const service = new SupabaseBalanceSummaryService(() => ({ rpc: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'function banco1_get_balance_summary does not exist' } }) } as never))
-    await expect(service.get('collaborator-1', '2026-11-01', '2026-11-30')).rejects.toThrow('migration de saldo')
+    await expect(service.get('collaborator-1', '2026-11-01', '2026-11-30')).rejects.toThrow('saldo ainda não está disponível')
   })
 })

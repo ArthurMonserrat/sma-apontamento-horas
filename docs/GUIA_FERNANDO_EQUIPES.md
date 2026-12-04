@@ -1,23 +1,29 @@
-# Guia rápido — equipes e pré-cadastros
+# Guia da Diretoria — equipes e departamentos
 
-Este guia é para a área da diretoria. As pessoas que ainda não fizeram o primeiro login aparecem como **aguardando primeiro acesso** e não são criadas no Microsoft/Supabase Auth por esta tela.
+## Criar ou editar uma supervisão
 
-## Criar ou editar uma equipe
+1. Acesse **Diretoria → Equipes → Supervisões**.
+2. Clique em **Nova supervisão** ou em **Editar** na supervisão existente.
+3. Preencha os campos nesta ordem: nome, supervisor, departamento, supervisores adicionais e colaboradores.
+4. Supervisores e colaboradores pré-cadastrados aparecem com **aguardando primeiro acesso**. A escolha do supervisor preenche o departamento quando ele possui apenas um; se possuir mais, escolha um dos departamentos dele.
+5. A lista de colaboradores mostra pessoas do departamento escolhido. Pesquise por nome ou e-mail. Se a pessoa estiver em outra equipe do mesmo departamento, a equipe atual aparece e o formulário avisa que ela será movida ao salvar.
+6. Cada pessoa pode ficar em uma equipe por departamento. Se ela pertence a mais de um departamento, pode integrar uma equipe em cada um deles.
+7. Clique em **Salvar**. A equipe, o departamento e os vínculos de pessoas são gravados juntos.
 
-1. Acesse **Diretoria → Equipes**.
-2. Clique em **Nova supervisão** ou abra uma equipe existente para editar.
-3. Escolha primeiro o **departamento da supervisão** — ele é obrigatório.
-4. Informe o nome da supervisão.
-5. Em **Supervisor**, pesquise e selecione um diretor/supervisor ativo ou uma pessoa pré-cadastrada identificada como **aguardando primeiro acesso**. Supervisores adicionais usam a mesma lista.
-6. Em **Colaboradores**, selecione as pessoas do departamento. A busca e a contagem consideram perfis que já fizeram login e pré-cadastros pendentes.
-7. Salve em **Salvar no banco**. Departamento, equipe, supervisores e pré-cadastros são gravados em uma única operação.
+## Pessoas e departamentos
 
-As pessoas aguardando o primeiro acesso ficam vinculadas ao pré-cadastro. Quando fizerem o primeiro login corporativo, o sistema aplica automaticamente a equipe, o papel de supervisor/colaborador, o departamento, o cargo e o acesso ao Banco 1 definidos no pré-cadastro.
+Na lista **Pessoas e departamentos**, perfis ativos e pré-cadastros aparecem juntos. Use a busca e os filtros por departamento, equipe, acesso ou pessoas sem equipe.
+
+Clique em **Alterar departamento** para incluir ou remover departamentos. Em Projetos, escolha BH ou VIX quando aplicável. Ao remover uma pessoa de um departamento, o sistema registra a saída no histórico e encerra o vínculo dela com as equipes daquele departamento. Os outros departamentos e suas equipes permanecem vinculados.
+
+O grupo de atividades pode ser consultado e administrado no painel **Departamentos e atividades**, abaixo de Supervisões. Campo e Automação são departamentos diferentes e usam o mesmo grupo de atividades.
+
+## Pessoas sem supervisão
+
+A lista **Sem supervisão** agrupa por departamento as pessoas ativas e pré-cadastradas que ainda não pertencem a uma equipe daquele departamento. A mesma pessoa pode aparecer em mais de um grupo se tiver mais de um departamento.
 
 ## Cuidados
 
-- Não crie um usuário manualmente no Auth para substituir um pré-cadastro.
-- Se a pessoa não aparecer, confira se o e-mail corporativo, o papel solicitado e o vínculo com o departamento estão corretos no pré-cadastro.
-- Supervisões antigas sem departamento podem ser abertas em **Editar** e receber um departamento. Não existe mais uma etapa separada de “Vincular equipe”.
-- Campo e Automação são departamentos diferentes; eles apenas compartilham o mesmo grupo de atividades.
-- Uma pessoa sem departamento não é bloqueada no apontamento, mas verá o aviso para falar com o supervisor até o cadastro ser corrigido.
+- Não crie contas manuais no Microsoft ou no Supabase para pessoas pré-cadastradas. O primeiro login corporativo vincula o cadastro existente.
+- Supervisões antigas sem departamento podem receber um departamento pelo botão **Editar**. Não existe etapa separada de vinculação de equipe.
+- Uma pessoa sem departamento continua podendo apontar horas; o cadastro pode ser corrigido nesta tela.

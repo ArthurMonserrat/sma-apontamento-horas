@@ -41,11 +41,7 @@ function JobTitleSelect({ person, disabled, onChange }: { person: CorporatePerso
 
 const inputClassName = 'mt-1 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3 py-2 text-sm font-semibold text-[var(--color-text)] outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20'
 
-/**
- * Supervisões do Banco 1 gravadas no banco de dados (login Microsoft).
- * A diretoria cria a supervisão, escolhe o supervisor e os colaboradores; o supervisor
- * passa a ver e aprovar os apontamentos da equipe.
- */
+/** A diretoria organiza supervisões, departamentos e pessoas da equipe. */
 export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, isExporting = false }: {
   service?: OnlineTeamService
   /** Exporta as horas da supervisão no mês/ano escolhido na página. */
@@ -87,7 +83,6 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
 
   useEffect(() => { void load() }, [load])
 
-  const teamNameById = useMemo(() => new Map(teams.map((team) => [team.id, team.name])), [teams])
   const sortedPeople = useMemo(() => [...people].sort((left, right) => left.name.localeCompare(right.name, 'pt-BR')), [people])
 
   function startCreate() {
@@ -126,6 +121,21 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     }))
   }
 
+  function selectSupervisor(supervisorId: string) {
+    const active = people.find((person) => person.id === supervisorId)
+    const pending = pendingPeople.find((person) => `prereg:${person.id}` === supervisorId)
+    const departmentIds = active?.departmentIds ?? pending?.departmentIds ?? []
+    setForm((current) => current && ({
+      ...current,
+      supervisorId,
+      departmentId: departmentIds.length === 1 ? departmentIds[0] : departmentIds.includes(current.departmentId) ? current.departmentId : '',
+      coSupervisorIds: current.coSupervisorIds.filter((id) => id !== supervisorId),
+      memberIds: current.memberIds.filter((id) => id !== supervisorId),
+      pendingPreregistrationIds: current.pendingPreregistrationIds.filter((id) => `prereg:${id}` !== supervisorId),
+    }))
+    if (departmentIds.length > 0) setPersonSearch('')
+  }
+
   function togglePendingMember(preregistrationId: string) {
     setForm((current) => current && ({
       ...current,
@@ -150,7 +160,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         ...(form.pendingPreregistrationIds.length > 0 ? { pendingPreregistrationIds: form.pendingPreregistrationIds } : {}),
       }
       await service.saveTeam(payload)
-      setMessage(form.id ? 'Supervisão atualizada no banco de dados.' : 'Supervisão criada no banco de dados.')
+      setMessage(form.id ? 'Supervisão atualizada.' : 'Supervisão criada.')
       setForm(null)
       await load()
     } catch (cause) {
@@ -191,34 +201,66 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     }
   }
 
-  const supervisorIds = new Set(teams.flatMap((team) => [team.supervisorId, ...team.coSupervisorIds]))
-  const withoutTeam = sortedPeople.filter((person) => !person.teamId && !supervisorIds.has(person.id) && person.role !== 'diretor')
   const supervisor = form && !form.supervisorId.startsWith('prereg:') ? people.find((person) => person.id === form.supervisorId) : undefined
   const pendingSupervisor = form?.supervisorId.startsWith('prereg:') ? pendingPeople.find((person) => person.id === form.supervisorId.slice('prereg:'.length)) : undefined
   const supervisorCandidates = form
     ? [
-        ...sortedPeople.filter((person) => person.role === 'supervisor' || person.role === 'diretor').map((person) => ({ key: person.id, name: person.name, email: person.email, role: roleLabel[person.role], pending: false })),
-        ...pendingPeople.filter((person) => person.requestedRole === 'supervisor' || person.requestedRole === 'diretor').map((person) => ({ key: `prereg:${person.id}`, name: person.name, email: person.email, role: roleLabel[person.requestedRole], pending: true })),
+        ...sortedPeople.filter((person) => person.role === 'supervisor' || person.role === 'diretor').map((person) => ({ key: person.id, name: person.name, email: person.email, role: roleLabel[person.role], pending: false, departmentIds: person.departmentIds ?? [] })),
+        ...pendingPeople.filter((person) => person.requestedRole === 'supervisor' || person.requestedRole === 'diretor').map((person) => ({ key: `prereg:${person.id}`, name: person.name, email: person.email, role: roleLabel[person.requestedRole], pending: true, departmentIds: person.departmentIds })),
       ].filter((candidate) => `${candidate.name} ${candidate.email}`.toLocaleLowerCase('pt-BR').includes(supervisorSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
-  const selectedDepartmentPeople = form?.departmentId ? sortedPeople.filter((person) => person.departmentIds?.includes(form.departmentId) || form.memberIds.includes(person.id)) : []
+  const selectedSupervisorDepartments = supervisor?.departmentIds ?? pendingSupervisor?.departmentIds ?? []
+  const eligibleDepartments = form && selectedSupervisorDepartments.length > 0
+    ? departments.filter((department) => selectedSupervisorDepartments.includes(department.id))
+    : departments
+  const selectedDepartmentPeople = form?.departmentId ? sortedPeople.filter((person) => person.departmentIds?.includes(form.departmentId)) : []
   const candidates = form
     ? selectedDepartmentPeople.filter((person) => person.role === 'colaborador' && person.id !== form.supervisorId && !form.coSupervisorIds.includes(person.id)).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
   const pendingCandidates = form?.departmentId
-    ? pendingPeople.filter((person) => person.requestedRole === 'colaborador' && person.departmentIds.includes(form.departmentId) && (!person.teamId || person.teamId === form.id)).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
+    ? pendingPeople.filter((person) => person.requestedRole === 'colaborador' && person.departmentIds.includes(form.departmentId) && (!(person.teamIds ?? (person.teamId ? [person.teamId] : [])).length || (person.teamIds ?? [person.teamId]).includes(form.id ?? ''))).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
   const coSupervisorCandidates = form
     ? supervisorCandidates.filter((person) => person.key !== form.supervisorId)
     : []
   const coSupervisorsAsCollaborators = form ? people.filter((person) => form.coSupervisorIds.includes(person.id) && person.role === 'colaborador') : []
+  const withoutTeamByDepartment = useMemo(() => {
+    const groups = new Map<string, { name: string; people: Array<{ id: string; name: string; jobTitle: string | null; pending: boolean }> }>()
+    for (const person of sortedPeople) {
+      const departmentIds = person.departmentIds?.length ? person.departmentIds : ['']
+      for (const departmentId of departmentIds) {
+        const assigned = teams.some((team) => team.departmentId === departmentId && (
+          team.supervisorId === person.id || team.coSupervisorIds.includes(person.id) || team.members.some((member) => member.id === person.id)
+        ))
+        if (assigned) continue
+        const department = departments.find((item) => item.id === departmentId)
+        const key = departmentId || 'none'
+        const group = groups.get(key) ?? { name: department?.name ?? 'Sem departamento', people: [] }
+        group.people.push({ id: person.id, name: person.name, jobTitle: person.jobTitle, pending: false })
+        groups.set(key, group)
+      }
+    }
+    for (const person of pendingPeople) {
+      const departmentIds = person.departmentIds.length ? person.departmentIds : ['']
+      for (const departmentId of departmentIds) {
+        const personTeamIds = person.teamIds ?? (person.teamId ? [person.teamId] : [])
+        const assigned = teams.some((team) => team.departmentId === departmentId && personTeamIds.includes(team.id))
+        if (assigned) continue
+        const department = departments.find((item) => item.id === departmentId)
+        const key = departmentId || 'none'
+        const group = groups.get(key) ?? { name: department?.name ?? 'Sem departamento', people: [] }
+        group.people.push({ id: person.id, name: person.name, jobTitle: person.jobTitle, pending: true })
+        groups.set(key, group)
+      }
+    }
+    return Array.from(groups.values()).map((group) => ({ ...group, people: group.people.sort((left, right) => left.name.localeCompare(right.name, 'pt-BR')) })).sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+  }, [departments, pendingPeople, sortedPeople, teams])
 
   return (
     <section className="space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm" aria-labelledby="online-teams-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="ui-eyebrow text-xs font-bold uppercase tracking-[0.16em]">Online · banco de dados</p>
-          <h2 id="online-teams-title" className="mt-1 text-xl font-extrabold text-[var(--color-text)]">Supervisões do Banco 1</h2>
+          <h2 id="online-teams-title" className="text-xl font-extrabold text-[var(--color-text)]">Supervisões</h2>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">O supervisor vê e aprova os apontamentos dos colaboradores da supervisão dele.</p>
         </div>
         {!form && (
@@ -235,27 +277,27 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         <div className="rounded-2xl border border-[var(--color-primary)] p-4" aria-label={form.id ? 'Editar supervisão' : 'Nova supervisão'}>
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-              Departamento da supervisão <span className="normal-case">(obrigatório)</span>
-              <select aria-label="Departamento da supervisão" required value={form.departmentId} onChange={(event) => setForm({ ...form, departmentId: event.target.value, pendingPreregistrationIds: [], memberIds: [] })} className={inputClassName}>
-                <option value="">Escolha o departamento</option>
-                {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-              </select>
-            </label>
-            <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
               Nome da supervisão
               <input type="text" value={form.name} maxLength={120} placeholder="Ex.: S12 - RENATO" onChange={(event) => setForm({ ...form, name: event.target.value })} className={inputClassName} />
             </label>
+            <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
+              Supervisor
+              <input value={supervisorSearch} onChange={(event) => setSupervisorSearch(event.target.value)} placeholder="Buscar supervisor" className={inputClassName} />
+              <select aria-label="Supervisor" value={form.supervisorId} onChange={(event) => selectSupervisor(event.target.value)} className={inputClassName}>
+                <option value="">Escolha o supervisor</option>
+                {supervisorCandidates.map((candidate) => <option key={candidate.key} value={candidate.key}>{candidate.name} ({candidate.role}){candidate.pending ? ' — aguardando primeiro acesso' : ''}</option>)}
+              </select>
+            </label>
           </div>
           <label className="mt-4 block max-w-xl text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
-            Supervisor
-            <input value={supervisorSearch} onChange={(event) => setSupervisorSearch(event.target.value)} placeholder="Buscar supervisor" className={inputClassName} />
-            <select aria-label="Supervisor" value={form.supervisorId} onChange={(event) => setForm({ ...form, supervisorId: event.target.value, coSupervisorIds: form.coSupervisorIds.filter((id) => id !== event.target.value), memberIds: form.memberIds.filter((id) => id !== event.target.value) })} className={inputClassName}>
-              <option value="">Escolha o supervisor</option>
-              {supervisorCandidates.map((candidate) => <option key={candidate.key} value={candidate.key}>{candidate.name} ({candidate.role}){candidate.pending ? ' — aguardando primeiro acesso' : ''}</option>)}
+            Departamento da supervisão <span className="normal-case">(obrigatório)</span>
+            <select aria-label="Departamento da supervisão" required value={form.departmentId} onChange={(event) => setForm({ ...form, departmentId: event.target.value, pendingPreregistrationIds: [], memberIds: [] })} className={inputClassName}>
+              <option value="">{form.supervisorId && selectedSupervisorDepartments.length > 1 ? 'Escolha um departamento do supervisor' : 'Escolha o departamento'}</option>
+              {eligibleDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </label>
           {supervisor?.role === 'colaborador' && (
-            <p className="mt-2 text-xs font-semibold text-[var(--color-text-muted)]">{supervisor.name} está como colaborador no Banco 1 e passará a supervisor ao salvar.</p>
+            <p className="mt-2 text-xs font-semibold text-[var(--color-text-muted)]">{supervisor.name} está como colaborador e passará a supervisor ao salvar.</p>
           )}
           {pendingSupervisor && <p className="mt-2 text-xs font-semibold text-[var(--color-primary)]">{pendingSupervisor.name} está aguardando primeiro acesso; o papel de supervisor será aplicado no login.</p>}
           <fieldset className="mt-4">
@@ -287,14 +329,14 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
               <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
                 {candidates.map((person) => {
                   const checked = form.memberIds.includes(person.id)
-                  const currentTeam = person.teamId && person.teamId !== form.id ? teamNameById.get(person.teamId) ?? person.teamName : null
+                  const currentTeam = teams.find((team) => team.id !== form.id && team.departmentId === form.departmentId && team.members.some((member) => member.id === person.id))
                   return (
                     <label key={person.id} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm ${checked ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]' : 'border-[var(--color-border)]'}`}>
                       <input type="checkbox" checked={checked} onChange={() => toggleMember(person.id)} className="mt-1 accent-[var(--color-primary)]" />
                       <span>
                         <span className="block font-bold text-[var(--color-text)]">{person.name}</span>
                         <span className="block text-xs text-[var(--color-text-muted)]">{person.jobTitle ? `${person.jobTitle} · ` : ''}{person.email}</span>
-                        {currentTeam && <span className="block text-xs font-semibold text-[var(--color-text-muted)]">Hoje em {currentTeam}{checked ? ' — será movido' : ''}</span>}
+                        {currentTeam && <span className="block text-xs font-semibold text-[var(--color-text-muted)]">Hoje em {currentTeam.name}{checked ? ' — será movido' : ''}</span>}
                       </span>
                     </label>
                   )
@@ -319,7 +361,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setForm(null)} disabled={isSaving} className="rounded-xl border border-[var(--color-border)] px-4 py-2 text-sm font-bold text-[var(--color-text-muted)]">Cancelar</button>
             <button type="button" onClick={() => void save()} disabled={isSaving || !form.name.trim() || !form.supervisorId || !form.departmentId} className="rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white hover:opacity-90 disabled:opacity-60">
-              {isSaving ? 'Salvando…' : 'Salvar no banco'}
+              {isSaving ? 'Salvando…' : 'Salvar'}
             </button>
           </div>
         </div>
@@ -363,17 +405,24 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         </div>
       )}
 
-      {!isLoading && withoutTeam.length > 0 && (
+      {!isLoading && withoutTeamByDepartment.length > 0 && (
         <div className="rounded-2xl border border-dashed border-[var(--color-border)] p-4">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Sem supervisão ({withoutTeam.length})</p>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {withoutTeam.map((person) => (
-              <li key={person.id} className="flex items-center justify-between gap-2 text-sm text-[var(--color-text)]">
-                <span>{person.name}</span>
-                <JobTitleSelect person={person} disabled={isSaving} onChange={(changed, title) => void changeJobTitle(changed, title)} />
-              </li>
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Sem supervisão ({withoutTeamByDepartment.reduce((sum, group) => sum + group.people.length, 0)})</p>
+          <div className="mt-3 space-y-4">
+            {withoutTeamByDepartment.map((group) => (
+              <section key={group.name} aria-label={`Sem supervisão em ${group.name}`}>
+                <h3 className="text-sm font-bold text-[var(--color-text)]">{group.name} ({group.people.length})</h3>
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {group.people.map((person) => (
+                    <li key={`${group.name}:${person.id}`} className="flex items-center justify-between gap-2 text-sm text-[var(--color-text)]">
+                      <span>{person.name}{person.pending && <small className="ml-2 text-xs text-[var(--color-primary)]">aguardando primeiro acesso</small>}</span>
+                      {!person.pending && <JobTitleSelect person={people.find((item) => item.id === person.id)!} disabled={isSaving} onChange={(changed, title) => void changeJobTitle(changed, title)} />}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         </div>
       )}
     </section>

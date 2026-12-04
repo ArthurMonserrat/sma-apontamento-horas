@@ -8,6 +8,7 @@ import { organogramaDEP, type DEPColaborador, type DEPGerencia, type DEPSquad } 
 import { exportGeneralHoursReport, exportSquadHoursReport } from '../../features/reports/infrastructure/excelExportService'
 import { isCorporateDataActive } from '../../features/corporate/corporateData'
 import { OnlineTeamsPanel } from '../../features/teams/OnlineTeamsPanel'
+import { OrganizationManagementPanel } from '../../features/organization/OrganizationManagementPanel'
 import { getJobTitleLabel } from '../../config/business'
 
 const ORGANOGRAMA_STORAGE_KEY = 'organograma_editavel_sma'
@@ -308,7 +309,7 @@ export function EquipesPage() {
                 <div>
                   <p className="ui-eyebrow text-xs font-bold uppercase tracking-[0.16em]">Estrutura DEP</p>
                   <h1 className="mt-2 text-3xl font-extrabold text-[var(--color-text)]">SM&A - Gerenciamento de Equipes</h1>
-                  <p className="mt-2 text-sm text-[var(--color-text-muted)]">{corporate ? 'Supervisões e horas do banco de dados. O mês e o ano valem para as exportações.' : 'Gerencie colaboradores, cargos e transferências entre squads.'}</p>
+                  <p className="mt-2 text-sm text-[var(--color-text-muted)]">{corporate ? 'Supervisões e horas apontadas. O mês e o ano valem para as exportações.' : 'Gerencie colaboradores, cargos e transferências entre squads.'}</p>
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                   <label className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
@@ -350,7 +351,10 @@ export function EquipesPage() {
               </div>
             )}
 
-            {corporate && <OnlineTeamsPanel onExportTeam={(team) => void handleExportOnlineTeam(team.name)} isExporting={isExporting} />}
+            {corporate && <>
+              <OnlineTeamsPanel onExportTeam={(team) => void handleExportOnlineTeam(team.name)} isExporting={isExporting} />
+              <OrganizationManagementPanel />
+            </>}
 
             {!corporate && <section className="space-y-5" aria-labelledby="dep-org-title">
               <div>

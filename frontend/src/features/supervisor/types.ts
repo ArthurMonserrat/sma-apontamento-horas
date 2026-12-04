@@ -8,6 +8,9 @@ export type SupervisorPendingEntry = {
   collaboratorName: string
   entryDate: string
   projectCode: string
+  projectTitle?: string
+  startTime?: string
+  endTime?: string
   durationMinutes: number
   status: SupervisorApprovalStatus
   activityName?: string

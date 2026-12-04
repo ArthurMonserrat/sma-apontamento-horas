@@ -8,7 +8,7 @@ import { hasAuthenticatedSession } from '../../features/session/authGuard'
 import { getDemoHomePath } from '../../features/session/routePolicy'
 import { AccessBrand } from './AccessBrand'
 
-const NO_ACCESS_MESSAGE = 'Seu usuário não tem acesso ao Apontamento 1. Contate a Administração.'
+const NO_ACCESS_MESSAGE = 'Seu usuário não tem acesso ao apontamento de horas. Contate a Administração.'
 
 export function EcosystemLogin() {
   const { session, isLoading, authError, beginAuthentication, markAuthReady } = useSession()
