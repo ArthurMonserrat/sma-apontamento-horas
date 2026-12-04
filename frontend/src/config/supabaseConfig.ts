@@ -18,6 +18,14 @@ function readAllowedRedirects(env: PublicEnv): string[] {
     .filter(Boolean)
 }
 
+function isRedirectAllowed(candidate: string, allowedRedirects: string[]): boolean {
+  return allowedRedirects.some((allowed) => {
+    if (!allowed.includes('*')) return allowed === candidate
+    const pattern = allowed.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+    return new RegExp(`^${pattern}$`).test(candidate)
+  })
+}
+
 export function getSupabaseBrowserConfig(env: PublicEnv = import.meta.env, origin = getCurrentOrigin(), basePath = import.meta.env.BASE_URL || '/') : SupabaseBrowserConfig {
   const url = env.VITE_SUPABASE_URL?.trim() ?? ''
   const anonKey = env.VITE_SUPABASE_ANON_KEY?.trim() ?? ''
@@ -25,7 +33,7 @@ export function getSupabaseBrowserConfig(env: PublicEnv = import.meta.env, origi
   const callbackPath = `${normalizedBasePath.replace(/\/$/, '')}/#/auth/callback`.replace('//', '/')
   const redirectCandidate = origin ? `${origin.replace(/\/$/, '')}${callbackPath}` : ''
   const allowedRedirects = readAllowedRedirects(env)
-  const redirectTo = allowedRedirects.includes(redirectCandidate) ? redirectCandidate : ''
+  const redirectTo = isRedirectAllowed(redirectCandidate, allowedRedirects) ? redirectCandidate : ''
 
   return {
     url,

@@ -50,7 +50,7 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => { act(() => root.unmount()); container.remove(); vi.clearAllMocks() })
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.restoreAllMocks(); vi.clearAllMocks() })
 
 function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) {
   const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
@@ -59,6 +59,32 @@ function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) 
 }
 
 describe('OrganizationManagementPanel', () => {
+  it('mostra erro e oferece nova tentativa quando a consulta falha', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.listOrganization.mockRejectedValueOnce(new Error('Não foi possível consultar departamentos.'))
+    await act(async () => { root.render(<OrganizationManagementPanel />) })
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Não foi possível consultar departamentos.')
+    expect(container.textContent).not.toContain('Carregando departamentos e atividades…')
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent === 'Tentar novamente')).toBe(true)
+    expect(log).toHaveBeenCalledWith('[Departamentos e atividades] Falha ao carregar dados', expect.any(Error))
+    await act(async () => { [...container.querySelectorAll('button')].find((button) => button.textContent === 'Tentar novamente')!.click() })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.textContent).toContain('Atividades cadastradas')
+  })
+
+  it('encerra o estado de carregamento quando uma consulta não responde', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.listOrganization.mockImplementationOnce(() => new Promise(() => undefined))
+    await act(async () => { root.render(<OrganizationManagementPanel />) })
+    expect(container.textContent).toContain('Carregando departamentos e atividades…')
+    await act(async () => { vi.advanceTimersByTime(15_000) })
+    expect(container.textContent).toContain('O carregamento de departamentos e atividades demorou mais que o esperado.')
+    expect(container.textContent).not.toContain('Carregando departamentos e atividades…')
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent === 'Tentar novamente')).toBe(true)
+    vi.useRealTimers()
+  })
+
   it('mostra pessoas ativas e pré-cadastradas juntas e organiza atividades por grupo', async () => {
     await act(async () => { root.render(<OrganizationManagementPanel />) })
     expect(container.textContent).toContain('Arthur Monserrat')

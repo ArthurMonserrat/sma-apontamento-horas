@@ -37,6 +37,17 @@ describe('getSupabaseBrowserConfig', () => {
     expect(config.redirectTo).toBe('')
   })
 
+  it('aceita um callback de preview Vercel apenas quando o padrão curinga está configurado', () => {
+    const origin = 'https://sma-apontamento-horas-git-fix-equipes-pwa-errors-abc123-arthur-monserrat.vercel.app'
+    const config = getSupabaseBrowserConfig({
+      VITE_SUPABASE_URL: 'https://project.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'anon-key',
+      VITE_SUPABASE_ALLOWED_REDIRECTS: 'https://sma-apontamento-horas-*-arthur-monserrat.vercel.app/#/auth/callback',
+    }, origin)
+    expect(config.enabled).toBe(true)
+    expect(config.redirectTo).toBe(`${origin}/#/auth/callback`)
+  })
+
   it('gera o callback HashRouter do GitHub Pages com a base publicada', () => {
     const config = getSupabaseBrowserConfig({
       VITE_SUPABASE_URL: 'https://project.supabase.co',

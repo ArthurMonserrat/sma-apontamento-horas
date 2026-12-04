@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { clearCorporatePeopleCache, getCorporateDataClient, listCorporatePeople, type CorporatePerson } from '../corporate/corporateData'
 import { onlineTeamService, type OnlineTeam, type PendingPreregisteredPerson } from '../teams/infrastructure/onlineTeamService'
 import { listOrganization, saveActivity, saveDepartment } from './infrastructure/organizationService'
+import { withTimeout } from '../../shared/lib/withTimeout'
 
 type OrganizationState = Awaited<ReturnType<typeof listOrganization>>
 type PersonRow = { id: string; name: string; email: string; jobTitle: string | null; departments: Array<{ id: string; name: string; unit: string | null }>; teams: string[]; access: string; pending: boolean; profile?: CorporatePerson; registration?: PendingPreregisteredPerson }
@@ -14,6 +15,7 @@ export function OrganizationManagementPanel() {
   const [teams, setTeams] = useState<OnlineTeam[]>([])
   const [profileUnits, setProfileUnits] = useState<Record<string, Record<string, string | null>>>({})
   const [error, setError] = useState<string | null>(null)
+  const [isLoading, setLoading] = useState(true)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [departmentName, setDepartmentName] = useState('')
@@ -32,29 +34,37 @@ export function OrganizationManagementPanel() {
   const [editDepartments, setEditDepartments] = useState<Array<{ id: string; unit: string | null }>>([])
 
   const client = getCorporateDataClient()
-  const reload = async () => {
-    if (!client) return
-    const [loadedOrganization, loadedPeople, loadedPending, loadedProfileLinks] = await Promise.all([
-      listOrganization(client), listCorporatePeople(), onlineTeamService.listPendingPreregisteredPeopleForTeams(),
-      client.from('banco1_profile_departments').select('profile_id,department_id,unit,active,effective_to').eq('active', true).is('effective_to', null),
-    ])
-    const loadedTeams = await onlineTeamService.listTeams(loadedPeople, loadedPending)
-    const units: Record<string, Record<string, string | null>> = {}
-    for (const row of (loadedProfileLinks.data ?? []) as Array<{ profile_id: string; department_id: string; unit: string | null }>) {
-      units[row.profile_id] ??= {}
-      units[row.profile_id][row.department_id] = row.unit
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente e tente carregar a organização.')
+      const [loadedOrganization, loadedPeople, loadedPending, loadedProfileLinks] = await withTimeout(Promise.all([
+        listOrganization(client), listCorporatePeople(), onlineTeamService.listPendingPreregisteredPeopleForTeams(),
+        client.from('banco1_profile_departments').select('profile_id,department_id,unit,active,effective_to').eq('active', true).is('effective_to', null),
+      ]), 15_000, 'O carregamento de departamentos e atividades demorou mais que o esperado. Verifique sua conexão e tente novamente.')
+      if (loadedProfileLinks.error) throw loadedProfileLinks.error
+      const loadedTeams = await withTimeout(onlineTeamService.listTeams(loadedPeople, loadedPending), 15_000, 'O carregamento das equipes demorou mais que o esperado. Verifique sua conexão e tente novamente.')
+      const units: Record<string, Record<string, string | null>> = {}
+      for (const row of (loadedProfileLinks.data ?? []) as Array<{ profile_id: string; department_id: string; unit: string | null }>) {
+        units[row.profile_id] ??= {}
+        units[row.profile_id][row.department_id] = row.unit
+      }
+      setOrganization(loadedOrganization); setPeople(loadedPeople); setPending(loadedPending); setTeams(loadedTeams); setProfileUnits(units)
+      setDepartmentGroupId((current) => current || loadedOrganization.groups[0]?.id || '')
+      setActivityGroupId((current) => current || loadedOrganization.groups[0]?.id || '')
+      setSelectedActivityGroup((current) => current || loadedOrganization.groups[0]?.id || '')
+    } catch (cause) {
+      console.error('[Departamentos e atividades] Falha ao carregar dados', cause)
+      setError(cause instanceof Error ? cause.message : 'Não foi possível carregar departamentos e atividades.')
+    } finally {
+      setLoading(false)
     }
-    setOrganization(loadedOrganization); setPeople(loadedPeople); setPending(loadedPending); setTeams(loadedTeams); setProfileUnits(units)
-    setDepartmentGroupId((current) => current || loadedOrganization.groups[0]?.id || '')
-    setActivityGroupId((current) => current || loadedOrganization.groups[0]?.id || '')
-    setSelectedActivityGroup((current) => current || loadedOrganization.groups[0]?.id || '')
-  }
+  }, [client])
 
   useEffect(() => {
-    let active = true
-    void reload().catch((loadError) => { if (active) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar a organização.') })
-    return () => { active = false }
-  }, [client])
+    void reload()
+  }, [reload])
 
   const rows = useMemo<PersonRow[]>(() => {
     const activeRows = people.map((person) => ({
@@ -116,7 +126,7 @@ export function OrganizationManagementPanel() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar os departamentos.') } finally { setBusy(false) }
   }
 
-  if (!organization) return <section className="rounded-2xl border ui-border ui-surface p-5"><h2 className="text-xl font-extrabold ui-heading">Departamentos e atividades</h2><p className="mt-3 text-sm ui-text-muted">{error ?? 'Carregando departamentos e atividades…'}</p></section>
+  if (!organization) return <section className="rounded-2xl border ui-border ui-surface p-5"><h2 className="text-xl font-extrabold ui-heading">Departamentos e atividades</h2>{error ? <div className="mt-3 flex flex-wrap items-center gap-3" role="alert"><p className="text-sm ui-text-muted">{error}</p><button type="button" onClick={() => void reload()} disabled={isLoading} className="ui-button-secondary px-3 py-1.5 text-sm">{isLoading ? 'Tentando…' : 'Tentar novamente'}</button></div> : <p className="mt-3 text-sm ui-text-muted">Carregando departamentos e atividades…</p>}</section>
 
   const activities = organization.activities.filter((activity) => activity.groupId === selectedActivityGroup && activity.name.toLocaleLowerCase('pt-BR').includes(activitySearch.trim().toLocaleLowerCase('pt-BR')))
   return <section className="space-y-5 rounded-2xl border ui-border ui-surface p-5" aria-labelledby="organization-management-title">
