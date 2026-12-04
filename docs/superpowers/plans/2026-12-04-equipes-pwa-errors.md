@@ -10,6 +10,7 @@ Diagnose the production Equipes loading failure against the current production S
 - The exact deployment URL `sma-apontamento-horas-732po1mnc-arthur-monserrat.vercel.app` has no matching exact callback in the compiled redirect allowlist, so OAuth is rejected before any screen RPC is sent.
 - `OnlineTeamsPanel` catches rejections but has no retry action or console diagnostic. `OrganizationManagementPanel` catches errors but leaves its empty state labelled as loading and has no retry action.
 - PWA registration currently uses `autoUpdate` but has no update prompt or visible update state.
+- The first branch deployment began before Vercel branch-scoped browser variables were attached; after adding those variables, a fresh preview build is required before Microsoft sign-in validation.
 
 ## Plan
 
