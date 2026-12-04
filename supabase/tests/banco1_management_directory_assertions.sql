@@ -36,3 +36,16 @@ from public.team_supervisors;
 select count(*) filter (where active) as active_memberships,
        count(*) filter (where not active and left_at is not null) as ended_memberships_with_date
 from public.team_members where module = 'BANCO_1';
+
+do $$
+declare
+  people_definition text := pg_get_functiondef('public.banco1_people()'::regprocedure);
+begin
+  if position('t.id' in people_definition) > 0 then
+    raise exception 'banco1_people referencia coluna inexistente t.id no alias lateral';
+  end if;
+  if position('t.team_id' in people_definition) = 0 then
+    raise exception 'banco1_people deve retornar e usar t.team_id';
+  end if;
+end;
+$$;

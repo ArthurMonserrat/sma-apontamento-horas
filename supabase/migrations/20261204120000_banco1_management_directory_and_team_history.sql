@@ -426,11 +426,11 @@ as $$
     left join public.profile_module_access a on a.profile_id = p.id and a.module = 'BANCO_1' and a.active
     where p.active
   )
-  select pe.id, pe.full_name, pe.email, pe.module_role, t.id, t.name, t.supervisor_id,
+  select pe.id, pe.full_name, pe.email, pe.module_role, t.team_id, t.name, t.supervisor_id,
     nullif(concat_ws(', ', nullif(btrim(sp.full_name), ''), (
       select string_agg(nullif(btrim(cp.full_name), ''), ', ' order by cp.full_name)
       from public.team_supervisors ts join public.profiles cp on cp.id = ts.profile_id
-      where ts.team_id = t.id and ts.active
+      where ts.team_id = t.team_id and ts.active
     )), ''), pe.job_title, pe.department_ids, pe.department_names, pe.departments
   from people pe cross join caller c
   left join lateral (
