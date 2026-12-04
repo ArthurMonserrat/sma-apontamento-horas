@@ -316,6 +316,98 @@ $$;
 revoke all privileges on function public.banco1_set_profile_departments(uuid, jsonb) from public, anon;
 grant execute on function public.banco1_set_profile_departments(uuid, jsonb) to authenticated;
 
+-- Corrige o alias que colidia com a variável PL/pgSQL `item` na rotina chamada
+-- pela edição de departamentos de pré-cadastros.
+create or replace function public.banco1_upsert_preregistration_v2(
+  p_id uuid, p_email text, p_full_name text, p_job_title text,
+  p_requested_role text, p_departments jsonb
+)
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  result_id uuid;
+  normalized_email text := lower(btrim(p_email));
+  normalized_requested_role text := case
+    when lower(coalesce(p_requested_role, '')) like '%diretor%' then 'diretor'
+    when lower(coalesce(p_requested_role, '')) like '%super%' or lower(coalesce(p_requested_role, '')) like '%supervis%' then 'supervisor'
+    else 'colaborador'
+  end;
+  first_department uuid;
+  item record;
+begin
+  if auth.uid() is null or private.module_role('BANCO_1') <> 'diretor' then
+    raise exception 'Somente a diretoria pode gerenciar pré-cadastros.' using errcode = '42501';
+  end if;
+  if normalized_email not like '%@sma-eng.com.br' or p_full_name is null or btrim(p_full_name) = '' then
+    raise exception 'E-mail ou nome de pré-cadastro inválido.' using errcode = '22023';
+  end if;
+  if p_departments is null or jsonb_typeof(p_departments) <> 'array' then
+    raise exception 'Departamentos do pré-cadastro inválidos.' using errcode = '22023';
+  end if;
+
+  select (department_json.value ->> 'department_id')::uuid into first_department
+  from jsonb_array_elements(p_departments) as department_json(value)
+  where jsonb_typeof(department_json.value) = 'object' and department_json.value ? 'department_id'
+  limit 1;
+
+  if p_id is null then
+    insert into public.banco1_collaborator_preregistrations (corporate_email, full_name, job_title, department_id, team_id, status, requested_role)
+    values (normalized_email, btrim(p_full_name), nullif(btrim(p_job_title), ''), first_department, null, 'PENDING', normalized_requested_role)
+    on conflict (corporate_email) do update set
+      full_name = excluded.full_name,
+      job_title = excluded.job_title,
+      department_id = excluded.department_id,
+      requested_role = excluded.requested_role,
+      status = case when banco1_collaborator_preregistrations.status = 'APPLIED' then banco1_collaborator_preregistrations.status else 'PENDING' end,
+      updated_at = now()
+    returning id into result_id;
+  else
+    update public.banco1_collaborator_preregistrations
+    set corporate_email = normalized_email,
+        full_name = btrim(p_full_name),
+        job_title = nullif(btrim(p_job_title), ''),
+        department_id = first_department,
+        requested_role = normalized_requested_role,
+        updated_at = now()
+    where id = p_id
+    returning id into result_id;
+    if result_id is null then raise exception 'Pré-cadastro não encontrado.' using errcode = '22023'; end if;
+  end if;
+
+  update public.banco1_preregistration_department_links as old_link
+  set active = false, effective_to = private.banco1_today(), updated_at = now()
+  where old_link.preregistration_id = result_id
+    and old_link.active
+    and not exists (
+      select 1 from jsonb_array_elements(p_departments) as incoming(value)
+      where (incoming.value ->> 'department_id')::uuid = old_link.department_id
+    );
+
+  for item in
+    select distinct (department_json.value ->> 'department_id')::uuid as department_id,
+           nullif(upper(btrim(department_json.value ->> 'unit')), '') as unit
+    from jsonb_array_elements(p_departments) as department_json(value)
+    where jsonb_typeof(department_json.value) = 'object' and department_json.value ? 'department_id'
+  loop
+    if not exists (select 1 from public.banco1_departments where id = item.department_id and active) then
+      raise exception 'Departamento não encontrado ou inativo.' using errcode = '22023';
+    end if;
+    if item.unit is not null and item.unit not in ('BH', 'VIX') then
+      raise exception 'Unidade inválida.' using errcode = '22023';
+    end if;
+    insert into public.banco1_preregistration_department_links (preregistration_id, department_id, unit, effective_from, active)
+    values (result_id, item.department_id, item.unit, private.banco1_today(), true)
+    on conflict (preregistration_id, department_id, effective_from) do update
+      set unit = excluded.unit, effective_to = null, active = true, updated_at = now();
+  end loop;
+  return result_id;
+end;
+$$;
+
+revoke all privileges on function public.banco1_upsert_preregistration_v2(uuid, text, text, text, text, jsonb) from public, anon;
+grant execute on function public.banco1_upsert_preregistration_v2(uuid, text, text, text, text, jsonb) to authenticated;
+
 create or replace function public.banco1_set_preregistration_departments(p_preregistration_id uuid, p_departments jsonb)
 returns void
 language plpgsql security definer set search_path = ''

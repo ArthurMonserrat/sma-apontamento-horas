@@ -40,12 +40,17 @@ from public.team_members where module = 'BANCO_1';
 do $$
 declare
   people_definition text := pg_get_functiondef('public.banco1_people()'::regprocedure);
+  preregistration_definition text := pg_get_functiondef('public.banco1_upsert_preregistration_v2(uuid,text,text,text,text,jsonb)'::regprocedure);
 begin
   if position('t.id' in people_definition) > 0 then
     raise exception 'banco1_people referencia coluna inexistente t.id no alias lateral';
   end if;
   if position('t.team_id' in people_definition) = 0 then
     raise exception 'banco1_people deve retornar e usar t.team_id';
+  end if;
+  if position('item record;' in preregistration_definition) > 0
+     and position('as item(value)' in preregistration_definition) > 0 then
+    raise exception 'banco1_upsert_preregistration_v2 reutiliza item como variável e alias';
   end if;
 end;
 $$;
