@@ -296,10 +296,10 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       status: 'PENDING',
     }))
     const { data: inserted, error } = await this.table().insert(rows).select('*')
-    if (error) throw corporateDataError(error, 'Não foi possível salvar o apontamento no banco de dados.')
+    if (error) throw corporateDataError(error, 'Não foi possível salvar o apontamento.')
     const created = ((inserted ?? []) as Banco1TimeEntryRow[]).map(timeEntryFromRow)
       .sort((left, right) => left.entryDate.localeCompare(right.entryDate))
-    if (created.length === 0) throw new Error('O banco de dados não confirmou o apontamento.')
+    if (created.length === 0) throw new Error('O apontamento não foi confirmado.')
     this.invalidateRangeCache(collaboratorId)
     notifyDashboardInvalidation(collaboratorId, dates)
     await Promise.all(created.map((entry) => this.record('TIME_ENTRY_CREATED', collaboratorId, entry, { newValue: entry })))
@@ -324,7 +324,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       .eq('collaborator_id', collaboratorId)
       .eq('version', expectedVersion)
       .select('*')
-    if (error) throw corporateDataError(error, 'Não foi possível salvar a edição no banco de dados.')
+    if (error) throw corporateDataError(error, 'Não foi possível salvar a edição do apontamento.')
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const updated = timeEntryFromRow(row)
@@ -361,9 +361,9 @@ export class SupabaseTimeEntryService implements TimeEntryService {
         source_entry_id: entry.id,
       })
       .select('*')
-    if (error) throw corporateDataError(error, 'Não foi possível duplicar o apontamento no banco de dados.')
+    if (error) throw corporateDataError(error, 'Não foi possível duplicar o apontamento.')
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
-    if (!row) throw new Error('O banco de dados não confirmou o apontamento duplicado.')
+    if (!row) throw new Error('O apontamento duplicado não foi confirmado.')
     const duplicate = timeEntryFromRow(row)
     this.invalidateRangeCache(collaboratorId)
     notifyDashboardInvalidation(collaboratorId, [duplicate.entryDate])
@@ -386,7 +386,7 @@ export class SupabaseTimeEntryService implements TimeEntryService {
       .eq('collaborator_id', collaboratorId)
       .eq('version', expectedVersion)
       .select('*')
-    if (error) throw corporateDataError(error, 'Não foi possível cancelar o apontamento no banco de dados.')
+    if (error) throw corporateDataError(error, 'Não foi possível cancelar o apontamento.')
     const row = (rows ?? [])[0] as Banco1TimeEntryRow | undefined
     if (!row) throw await this.conflictError(collaboratorId, id, expectedVersion)
     const cancelled = timeEntryFromRow(row)

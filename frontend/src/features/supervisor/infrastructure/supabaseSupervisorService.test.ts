@@ -60,7 +60,7 @@ describe('SupabaseSupervisorService', () => {
   it('aprova e rejeita pela função do banco', async () => {
     const approved = await service.approve('e1', SUP)
     expect(approved).toMatchObject({ id: 'e1', status: 'APPROVED', decidedBy: SUP })
-    expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_decide_time_entries', payload: { entry_ids: ['e1'], decision: 'APPROVED', reason: null } })
+    expect(fake.calls.find((call) => call.rpc === 'banco1_decide_time_entries')).toMatchObject({ rpc: 'banco1_decide_time_entries', payload: { entry_ids: ['e1'], decision: 'APPROVED', reason: null } })
     await expect(service.reject('e1', SUP, '  ')).rejects.toThrow('Informe o motivo da rejeição.')
     const [rejected] = await service.rejectMany(['e1'], SUP, 'Faltou detalhe')
     expect(rejected).toMatchObject({ status: 'REJECTED', rejectionReason: 'Faltou detalhe' })

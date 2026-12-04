@@ -13,6 +13,7 @@ type MonthlyCalendarProps = {
   onSelectDate: (date: string) => void
   onOpenDate?: (date: string, hasEntries: boolean) => void
   managerDayLabels?: Record<string, string>
+  managerEntryDates?: string[]
   onOpenManagerDay?: (date: string) => void
 }
 
@@ -24,7 +25,7 @@ function monthLabel(monthKey: string) {
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
-export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, onSelectDate, onOpenDate, managerDayLabels, onOpenManagerDay }: MonthlyCalendarProps) {
+export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, onSelectDate, onOpenDate, managerDayLabels, managerEntryDates, onOpenManagerDay }: MonthlyCalendarProps) {
   const summaries = new Map(days.map((day) => [day.date, day]))
   const gridCells = getMonthGridCells(monthKey)
 
@@ -54,21 +55,19 @@ export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, o
           const expected = formatMinutes(summary?.expectedMinutes ?? 0)
           const managerDayLabel = managerDayLabels?.[date]
           const ariaLabel = `${formatDatePtBr(date)}: ${presentation.label}; ${worked} apontadas de ${expected} previstas${managerDayLabel ? `; ${managerDayLabel}` : ''}`
-          return (
+          const dayButton = (
             <button
               key={cell.key}
               type="button"
-              data-calendar-day={date}
               data-calendar-state={state}
               onClick={() => {
                 onSelectDate(date)
-                if (managerDayLabel) onOpenManagerDay?.(date)
               }}
               onDoubleClick={() => onOpenDate?.(date, (summary?.workedMinutes ?? 0) > 0)}
               aria-label={ariaLabel}
               aria-pressed={selectedDate === date}
               title={ariaLabel}
-              className={`calendar-state calendar-state--${presentation.tone} min-h-20 rounded-xl border border-l-4 p-1.5 text-left transition hover:-translate-y-0.5 sm:min-h-24 sm:p-2 ${selectedDate === date ? 'calendar-day--selected' : ''}`}
+              className={`calendar-state calendar-state--${presentation.tone} min-h-20 w-full rounded-xl border border-l-4 p-1.5 text-left transition hover:-translate-y-0.5 sm:min-h-24 sm:p-2 ${selectedDate === date ? 'calendar-day--selected' : ''}`}
             >
               <span className="block text-xs font-extrabold sm:text-sm">{Number(date.slice(-2))}</span>
               <span className="mt-1 block text-[10px] font-bold leading-tight">
@@ -79,6 +78,8 @@ export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, o
               {managerDayLabel && <span className="mt-1 block truncate text-[9px] font-bold leading-tight text-[var(--color-primary)] sm:text-[10px]">{managerDayLabel}</span>}
             </button>
           )
+          if (managerEntryDates?.includes(date)) return <div key={cell.key} data-calendar-day={date} className="relative">{dayButton}<button type="button" aria-label={`Ver apontamentos de ${formatDatePtBr(date)}`} title="Ver apontamentos" onClick={() => onOpenManagerDay?.(date)} className="absolute right-1 top-1 z-10 rounded-md bg-[var(--color-surface)]/90 px-1.5 py-1 text-xs font-bold text-[var(--color-primary)] shadow">◉</button></div>
+          return <div key={cell.key} data-calendar-day={date}>{dayButton}</div>
         })}
       </div>
       <div className="mt-5"><CalendarLegend /></div>

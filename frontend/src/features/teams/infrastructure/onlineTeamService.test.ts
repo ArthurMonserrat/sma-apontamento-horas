@@ -73,7 +73,7 @@ describe('OnlineTeamService.setJobTitle', () => {
 
 describe('OnlineTeamService - supervisores adicionais', () => {
   it('lista e salva os supervisores adicionais (sem repetir e fora dos colaboradores)', async () => {
-    fake.tables.set('team_supervisors', [{ team_id: 't1', profile_id: 'hamilton', module: 'BANCO_1' }])
+    fake.tables.set('team_supervisors', [{ team_id: 't1', profile_id: 'hamilton', module: 'BANCO_1', active: true }])
     const [team] = await service.listTeams()
     expect(team).toMatchObject({ coSupervisorIds: ['hamilton'], coSupervisorNames: ['Hamilton Junior'] })
     await service.saveTeam({ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: ['hamilton', 'hamilton', 'renato'], memberIds: ['hugo', 'hamilton'], departmentId: 'd-projetos' })
@@ -84,7 +84,7 @@ describe('OnlineTeamService - supervisores adicionais', () => {
     fake.tables.set('banco1_collaborator_preregistrations', [{ id: 'pre-supervisor', corporate_email: pendingSupervisor.email, full_name: pendingSupervisor.name, job_title: pendingSupervisor.jobTitle, department_id: 'd-projetos', team_id: null, status: 'PENDING', requested_role: 'supervisor' }])
     fake.tables.set('banco1_preregistration_department_links', [{ preregistration_id: 'pre-supervisor', department_id: 'd-projetos', active: true, effective_to: null }])
     const pending = await service.listPendingPreregisteredPeopleForTeams()
-    expect(pending).toEqual([pendingSupervisor])
+    expect(pending).toEqual([{ ...pendingSupervisor, teamIds: [] }])
     await service.saveTeam({ name: 'S20', supervisorId: 'prereg:pre-supervisor', memberIds: [], departmentId: 'd-projetos' })
     expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_save_team_directory', payload: { p_supervisor_id: null, p_supervisor_preregistration_id: 'pre-supervisor', p_team_department_id: 'd-projetos' } })
   })

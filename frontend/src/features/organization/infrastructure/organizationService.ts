@@ -116,7 +116,7 @@ export async function listOrganization(client: SupabaseClient) {
     client.rpc('banco1_get_activity_catalog').then((response) => response.error?.code === 'PGRST202' ? { data: [], error: null } : response),
     client.from('banco1_preregistration_department_links').select('preregistration_id,department_id,unit,active,effective_to').eq('active', true),
   ])
-  for (const response of [groups, departments, teams, preregistrations, activities, preregistrationLinks]) if (response.error && response.error.code !== 'PGRST205') throw corporateDataError(response.error, 'Não foi possível carregar a organização do Banco 1.')
+  for (const response of [groups, departments, teams, preregistrations, activities, preregistrationLinks]) if (response.error && response.error.code !== 'PGRST205') throw corporateDataError(response.error, 'Não foi possível carregar departamentos e atividades.')
   const links = await client.from('banco1_department_teams').select('team_id,department_id')
   if (links.error) throw corporateDataError(links.error, 'Não foi possível carregar os departamentos das equipes.')
   const departmentByTeam = new Map((links.data ?? []).map((row) => [String(row.team_id), String(row.department_id)]))

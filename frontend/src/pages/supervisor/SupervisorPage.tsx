@@ -532,7 +532,6 @@ export function SupervisorPage() {
                 <ManagerCalendar
                   entries={dashboard.entries}
                   collaborators={dashboard.collaborators}
-                  workloadsByCollaborator={dashboard.workloadsByCollaborator}
                   role="SUPERVISOR"
                 />
                 <BalancePeriodFilter
@@ -645,7 +644,7 @@ export function SupervisorPage() {
 
             {activeView === 'history' && <HistoryView entries={dashboard.entries} />}
             {activeView === 'reports' && (isCorporateDataActive() ? <HoursReportsPanel scope="equipe" /> : (
-              <div className="rounded-2xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm font-semibold text-[var(--color-text-muted)]">Os relatórios de projetos usam o banco de dados. Entre com a conta Microsoft.</div>
+              <div className="rounded-2xl border border-dashed border-[var(--color-border)] p-8 text-center text-sm font-semibold text-[var(--color-text-muted)]">Entre com a conta corporativa para consultar os relatórios de projetos.</div>
             ))}
             {activeView === 'workloads' && <WorkloadManagementPanel collaborators={dashboard.collaborators} />}
             {activeView === 'profile' && (corporateIdentity ? (

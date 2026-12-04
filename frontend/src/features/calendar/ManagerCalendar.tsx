@@ -1,82 +1,34 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Squad } from '../squads/types'
 import type { SupervisorPendingEntry } from '../supervisor/types'
 import { formatMinutes } from '../time-entries/domain'
 import { eachIsoDate, formatDatePtBr, getCorporateToday, getMonthKey, getMonthRange } from '../../shared/lib/date'
 import { MonthlyCalendar } from './MonthlyCalendar'
 import type { CalendarVisualState, DailySummary } from './types'
-import { getBaseExpectedMinutes, getWorkloadForDate } from '../workloads/domain'
-import type { WorkloadVersion } from '../workloads/types'
+import { balanceDaysService, toDailySummary, type BalanceDay } from '../collaborator/infrastructure/balanceDaysService'
+import { balanceSummaryService, type BalanceAggregate } from '../collaborator/infrastructure/balanceSummaryService'
+import { onlineTeamService } from '../teams/infrastructure/onlineTeamService'
 
-/** squadId: equipe atual da pessoa (diretoria filtra por equipe mesmo sem apontamentos). */
-type Collaborator = { id: string; name: string; squadId?: string | null }
+type Collaborator = { id: string; name: string; squadId?: string | null; teamIds?: string[]; departmentIds?: string[] }
 type ManagerCalendarRole = 'SUPERVISOR' | 'DIRECTOR_ADMIN'
-
+type Department = { id: string; name: string }
+type ManagerTeam = Pick<Squad, 'id' | 'name'> & { departmentId?: string | null; profileIds?: string[] }
 type ManagerCalendarProps = {
   entries: SupervisorPendingEntry[]
   collaborators: Collaborator[]
-  squads?: Pick<Squad, 'id' | 'name'>[]
-  workloadsByCollaborator?: Record<string, WorkloadVersion[]>
+  squads?: ManagerTeam[]
+  departments?: Department[]
   role: ManagerCalendarRole
 }
+type PreviewEntry = Pick<SupervisorPendingEntry, 'id' | 'collaboratorId' | 'collaboratorName' | 'entryDate' | 'projectCode' | 'projectTitle' | 'activityName' | 'startTime' | 'endTime' | 'durationMinutes' | 'status' | 'details'>
 
-type PreviewEntry = Pick<SupervisorPendingEntry,
-  'id' | 'collaboratorName' | 'entryDate' | 'projectCode' | 'activityName' | 'durationMinutes' | 'status' | 'details'
->
+const ALL = 'Todos'
+const ALL_DEPARTMENTS = 'Todos os departamentos'
+const ALL_TEAMS = 'Todas as equipes'
+const EMPTY_TEAMS: ManagerTeam[] = []
 
-const ALL_COLLABORATORS = 'Todos'
-const ALL_SQUADS = 'Todas'
-const NO_SQUAD = 'SemEquipe'
-
-function hasSquad(entry: SupervisorPendingEntry) {
-  return Boolean(entry.assignmentSnapshot?.squadId && entry.assignmentSnapshot.squadName)
-}
-
-function visualState(expectedMinutes: number, workedMinutes: number, date: string, today: string, workloadDefined: boolean): CalendarVisualState {
-  if (!workloadDefined) return 'NO_WORKLOAD'
-  if (date > today) return 'NO_SCHEDULE'
-  if (workedMinutes === 0) return 'NO_ENTRY'
-  if (workedMinutes < expectedMinutes) return 'INCOMPLETE'
-  if (workedMinutes === expectedMinutes) return 'COMPLETE'
-  return 'EXCEEDED'
-}
-
-function createSummary(
-  date: string,
-  entries: SupervisorPendingEntry[],
-  collaboratorIds: string[],
-  today: string,
-  workloadsByCollaborator: Record<string, WorkloadVersion[]>,
-): DailySummary {
-  const selectedEntries = entries.filter((entry) => (
-    collaboratorIds.includes(entry.collaboratorId)
-    && entry.entryDate === date
-  ))
-  const countedEntries = selectedEntries.filter((entry) => entry.status !== 'REJECTED')
-  const selectedEntriesByCollaborator = new Map<string, number>()
-  countedEntries.forEach((entry) => selectedEntriesByCollaborator.set(entry.collaboratorId, (selectedEntriesByCollaborator.get(entry.collaboratorId) ?? 0) + entry.durationMinutes))
-  const workloadDefined = collaboratorIds.some((collaboratorId) => Boolean(getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)))
-  const expectedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => total + getBaseExpectedMinutes(date, workloadsByCollaborator[collaboratorId] ?? []), 0)
-  const countedWorkedMinutes = date > today ? 0 : collaboratorIds.reduce((total, collaboratorId) => {
-    const workload = getWorkloadForDate(workloadsByCollaborator[collaboratorId] ?? [], date)
-    return workload ? total + (selectedEntriesByCollaborator.get(collaboratorId) ?? 0) : total
-  }, 0)
-  const workedMinutes = date > today ? 0 : countedEntries.reduce((total, entry) => total + entry.durationMinutes, 0)
-  return {
-    date,
-    baseExpectedMinutes: expectedMinutes,
-    expectedMinutes,
-    justifiedMinutes: 0,
-    workedMinutes,
-    regularMinutes: workloadDefined ? Math.min(countedWorkedMinutes, expectedMinutes) : 0,
-    extraMinutes: workloadDefined ? Math.max(countedWorkedMinutes - expectedMinutes, 0) : 0,
-    missingMinutes: workloadDefined ? Math.max(expectedMinutes - countedWorkedMinutes, 0) : 0,
-    balanceMinutes: workloadDefined ? countedWorkedMinutes - expectedMinutes : 0,
-    isFuture: date > today,
-    hasIntegralEventConflict: false,
-    visualState: visualState(expectedMinutes, countedWorkedMinutes, date, today, workloadDefined),
-    workloadDefined,
-  }
+function emptyGroupDay(date: string): DailySummary {
+  return { date, baseExpectedMinutes: 0, expectedMinutes: 0, justifiedMinutes: 0, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0, missingMinutes: 0, balanceMinutes: 0, isFuture: false, hasIntegralEventConflict: false, visualState: 'NO_WORKLOAD', workloadDefined: false }
 }
 
 function statusLabel(status: SupervisorPendingEntry['status']) {
@@ -85,165 +37,116 @@ function statusLabel(status: SupervisorPendingEntry['status']) {
   return 'Pendente'
 }
 
-export function ManagerCalendar({ entries, collaborators, squads = [], workloadsByCollaborator = {}, role }: ManagerCalendarProps) {
+function teamIdsOf(person: Collaborator, teams: ManagerTeam[]) { return person.teamIds?.length ? person.teamIds : person.squadId ? [person.squadId] : teams.filter((team) => team.profileIds?.includes(person.id)).map((team) => team.id) }
+
+export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, departments = [], role }: ManagerCalendarProps) {
   const today = getCorporateToday()
   const isDirector = role === 'DIRECTOR_ADMIN'
-  const [selectedSquadId, setSelectedSquadId] = useState(ALL_SQUADS)
-  const [selectedCollaboratorId, setSelectedCollaboratorId] = useState(ALL_COLLABORATORS)
+  const [selectedDepartment, setSelectedDepartment] = useState(ALL_DEPARTMENTS)
+  const [selectedTeam, setSelectedTeam] = useState(ALL_TEAMS)
+  const [selectedCollaboratorId, setSelectedCollaboratorId] = useState(ALL)
   const [monthKey, setMonthKey] = useState(getMonthKey(today))
   const [selectedDate, setSelectedDate] = useState(today)
   const [openedEntries, setOpenedEntries] = useState<PreviewEntry[] | null>(null)
+  const [balanceDaysByCollaborator, setBalanceDaysByCollaborator] = useState<Record<string, BalanceDay[]>>({})
+  const [balanceAggregate, setBalanceAggregate] = useState<BalanceAggregate | null>(null)
+  const [balanceLoading, setBalanceLoading] = useState(false)
+  const [balanceError, setBalanceError] = useState<string | null>(null)
+  const [loadedTeams, setLoadedTeams] = useState<ManagerTeam[]>(squads)
   const monthRange = getMonthRange(monthKey)
 
-  const squadOptions = useMemo(() => {
-    const optionsById = new Map<string, { id: string; name: string }>()
-    const chronologicalEntries = [...entries].sort((left, right) => right.entryDate.localeCompare(left.entryDate))
-    for (const entry of chronologicalEntries) {
-      const snapshot = entry.assignmentSnapshot
-      if (snapshot?.squadId && snapshot.squadName && !optionsById.has(snapshot.squadId)) {
-        optionsById.set(snapshot.squadId, { id: snapshot.squadId, name: snapshot.squadName })
+  useEffect(() => { setLoadedTeams(squads) }, [squads])
+  useEffect(() => {
+    if (isDirector || squads.length > 0) return
+    let active = true
+    void onlineTeamService.listTeams().then((teams) => { if (active) setLoadedTeams(teams.map((team) => ({ id: team.id, name: team.name, departmentId: team.departmentId, profileIds: [team.supervisorId, ...team.coSupervisorIds, ...team.members.map((person) => person.id)].filter((id): id is string => Boolean(id)) }))) }).catch(() => undefined)
+    return () => { active = false }
+  }, [isDirector, squads])
+
+  const visiblePeople = useMemo(() => collaborators.filter((person) => {
+    const personTeams = teamIdsOf(person, loadedTeams)
+    const teamMatches = selectedTeam === ALL_TEAMS || personTeams.includes(selectedTeam)
+    const departmentMatches = selectedDepartment === ALL_DEPARTMENTS || person.departmentIds?.includes(selectedDepartment)
+    return teamMatches && departmentMatches
+  }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), [collaborators, loadedTeams, selectedDepartment, selectedTeam])
+  const visibleIds = useMemo(() => new Set(visiblePeople.map((person) => person.id)), [visiblePeople])
+  const visibleEntries = useMemo(() => entries.filter((entry) => visibleIds.has(entry.collaboratorId) && (selectedCollaboratorId === ALL || entry.collaboratorId === selectedCollaboratorId)), [entries, selectedCollaboratorId, visibleIds])
+  const selectedCollaboratorIds = useMemo(() => selectedCollaboratorId === ALL ? visiblePeople.map((person) => person.id) : [selectedCollaboratorId], [selectedCollaboratorId, visiblePeople])
+
+  useEffect(() => {
+    if (selectedCollaboratorIds.length === 0) { setBalanceDaysByCollaborator({}); setBalanceAggregate(null); setBalanceError(null); return }
+    let active = true
+    setBalanceLoading(true); setBalanceError(null)
+    const load = selectedCollaboratorId === ALL
+      ? balanceDaysService.listForCollaborators(selectedCollaboratorIds, monthRange.startDate, monthRange.endDate).then((rows) => {
+          const grouped: Record<string, BalanceDay[]> = {}
+          rows.forEach(({ collaboratorId, day }) => { grouped[collaboratorId] = [...(grouped[collaboratorId] ?? []), day] })
+          return { grouped, aggregate: null }
+        })
+      : Promise.all([
+          balanceDaysService.list(selectedCollaboratorId, monthRange.startDate, monthRange.endDate),
+          balanceSummaryService.get(selectedCollaboratorId, '1900-01-01', today),
+        ]).then(([days, aggregate]) => ({ grouped: { [selectedCollaboratorId]: days }, aggregate }))
+    void load
+      .then(({ grouped, aggregate }) => { if (active) { setBalanceDaysByCollaborator(grouped); setBalanceAggregate(aggregate) } })
+      .catch((error) => { if (active) { setBalanceDaysByCollaborator({}); setBalanceAggregate(null); setBalanceError(error instanceof Error ? error.message : 'Não foi possível carregar o saldo do calendário.') } })
+      .finally(() => { if (active) setBalanceLoading(false) })
+    return () => { active = false }
+  }, [monthRange.endDate, monthRange.startDate, selectedCollaboratorId, selectedCollaboratorIds, today])
+
+  const days = useMemo(() => {
+    return eachIsoDate(monthRange.startDate, monthRange.endDate).map((date) => {
+      if (selectedCollaboratorId !== ALL) {
+        const exact = balanceDaysByCollaborator[selectedCollaboratorId]?.find((day) => day.date === date)
+        return exact ? toDailySummary(exact) : emptyGroupDay(date)
       }
-    }
-    for (const squad of squads) {
-      if (!optionsById.has(squad.id)) optionsById.set(squad.id, { id: squad.id, name: squad.name })
-    }
-    return Array.from(optionsById.values()).sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
-  }, [entries, squads])
+      const rows = selectedCollaboratorIds.flatMap((id) => {
+        const day = balanceDaysByCollaborator[id]?.find((candidate) => candidate.date === date)
+        return day ? [day] : []
+      })
+      const expected = rows.reduce((sum, row) => sum + row.expectedMinutes, 0)
+      const worked = rows.reduce((sum, row) => sum + row.workedMinutes, 0)
+      const visualState: CalendarVisualState = date > today || (expected === 0 && worked === 0) ? 'NO_SCHEDULE' : expected === 0 || worked > expected ? 'EXCEEDED' : worked === 0 ? 'NO_ENTRY' : worked === expected ? 'COMPLETE' : 'INCOMPLETE'
+      return {
+        date, baseExpectedMinutes: expected, expectedMinutes: expected, justifiedMinutes: 0, workedMinutes: worked,
+        regularMinutes: rows.reduce((sum, row) => sum + row.regularMinutes, 0), extraMinutes: rows.reduce((sum, row) => sum + row.extraMinutes, 0),
+        missingMinutes: rows.reduce((sum, row) => sum + row.missingMinutes, 0), balanceMinutes: rows.reduce((sum, row) => sum + row.balanceMinutes, 0),
+        isFuture: date > today, hasIntegralEventConflict: false, visualState, workloadDefined: true,
+      }
+    })
+  }, [balanceDaysByCollaborator, monthRange.endDate, monthRange.startDate, selectedCollaboratorId, selectedCollaboratorIds, today])
 
-  const squadScopedEntries = useMemo(() => {
-    if (!isDirector || selectedSquadId === ALL_SQUADS) return entries
-    if (selectedSquadId === NO_SQUAD) return entries.filter((entry) => !hasSquad(entry))
-    return entries.filter((entry) => entry.assignmentSnapshot?.squadId === selectedSquadId)
-  }, [entries, isDirector, selectedSquadId])
-
-  const collaboratorOptions = useMemo(() => {
-    const byId = new Map<string, Collaborator>()
-    if (isDirector) {
-      collaborators
-        .filter((collaborator) => selectedSquadId === ALL_SQUADS
-          || (selectedSquadId === NO_SQUAD ? !collaborator.squadId : collaborator.squadId === selectedSquadId))
-        .forEach((collaborator) => byId.set(collaborator.id, { id: collaborator.id, name: collaborator.name }))
-      squadScopedEntries.forEach((entry) => byId.set(entry.collaboratorId, { id: entry.collaboratorId, name: entry.collaboratorName }))
-    } else {
-      collaborators.forEach((collaborator) => byId.set(collaborator.id, collaborator))
-      entries.forEach((entry) => byId.set(entry.collaboratorId, { id: entry.collaboratorId, name: entry.collaboratorName }))
-    }
-    return Array.from(byId.values()).sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
-  }, [collaborators, entries, isDirector, selectedSquadId, squadScopedEntries])
-
-  const visibleEntries = useMemo(() => (
-    squadScopedEntries.filter((entry) => (
-      selectedCollaboratorId === ALL_COLLABORATORS || entry.collaboratorId === selectedCollaboratorId
-    ))
-  ), [selectedCollaboratorId, squadScopedEntries])
-
-  const selectedCollaboratorIds = useMemo(() => {
-    if (selectedCollaboratorId !== ALL_COLLABORATORS) return [selectedCollaboratorId]
-    return Array.from(new Set([
-      ...collaborators.map((collaborator) => collaborator.id),
-      ...visibleEntries.map((entry) => entry.collaboratorId),
-    ]))
-  }, [collaborators, selectedCollaboratorId, visibleEntries])
-
-  const days = useMemo(() => (
-    eachIsoDate(monthRange.startDate, monthRange.endDate).map((date) => createSummary(date, visibleEntries, selectedCollaboratorIds, today, workloadsByCollaborator))
-  ), [monthRange.endDate, monthRange.startDate, selectedCollaboratorIds, today, visibleEntries, workloadsByCollaborator])
-
-  const previewsByDate = useMemo(() => visibleEntries.reduce<Record<string, PreviewEntry[]>>((result, entry) => {
-    const preview: PreviewEntry = {
-      id: entry.id,
-      collaboratorName: entry.collaboratorName,
-      entryDate: entry.entryDate,
-      projectCode: entry.projectCode,
-      activityName: entry.activityName,
-      durationMinutes: entry.durationMinutes,
-      status: entry.status,
-      details: entry.details,
-    }
+  const entryGroupsByDate = useMemo(() => visibleEntries.reduce<Record<string, PreviewEntry[]>>((result, entry) => {
+    const preview: PreviewEntry = { id: entry.id, collaboratorId: entry.collaboratorId, collaboratorName: entry.collaboratorName, entryDate: entry.entryDate, projectCode: entry.projectCode, projectTitle: entry.projectTitle, activityName: entry.activityName, startTime: entry.startTime, endTime: entry.endTime, durationMinutes: entry.durationMinutes, status: entry.status, details: entry.details }
     result[entry.entryDate] = [...(result[entry.entryDate] ?? []), preview]
     return result
   }, {}), [visibleEntries])
 
-  const dayLabels = useMemo(() => Object.fromEntries(Object.entries(previewsByDate).map(([date, dayEntries]) => {
-    const firstEntry = dayEntries[0]
-    const label = firstEntry.projectCode || firstEntry.activityName || 'Apontamento'
-    return [date, dayEntries.length > 1 ? `${label} +${dayEntries.length - 1}` : label]
-  })), [previewsByDate])
+  const managerDayLabels = useMemo(() => {
+    if (selectedCollaboratorId !== ALL) return {}
+    return Object.fromEntries(days.map((day) => {
+      const pendingCount = selectedCollaboratorIds.filter((id) => {
+        const balanceDay = balanceDaysByCollaborator[id]?.find((candidate) => candidate.date === day.date)
+        return balanceDay && (balanceDay.pending || balanceDay.missingMinutes > 0)
+      }).length
+      return [day.date, `${formatMinutes(day.workedMinutes)} apontadas · ${pendingCount} pendente(s)`]
+    }))
+  }, [balanceDaysByCollaborator, days, selectedCollaboratorId, selectedCollaboratorIds])
 
-  function changeSquad(squadId: string) {
-    setSelectedSquadId(squadId)
-    setSelectedCollaboratorId(ALL_COLLABORATORS)
-    setOpenedEntries(null)
-  }
+  const entryDates = Object.keys(entryGroupsByDate)
+  const filteredSquads = loadedTeams.filter((team) => selectedDepartment === ALL_DEPARTMENTS || team.departmentId === selectedDepartment)
+  function changeDepartment(id: string) { setSelectedDepartment(id); setSelectedTeam(ALL_TEAMS); setSelectedCollaboratorId(ALL); setOpenedEntries(null) }
+  function changeTeam(id: string) { setSelectedTeam(id); setSelectedCollaboratorId(ALL); setOpenedEntries(null) }
 
-  function changeCollaborator(collaboratorId: string) {
-    setSelectedCollaboratorId(collaboratorId)
-    setOpenedEntries(null)
-  }
-
-  return (
-    <section className="space-y-4" aria-label="Calendário gerencial">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-secondary)]">Gestão</p>
-          <h2 className="text-xl font-extrabold text-[var(--color-text)]">Calendário da equipe</h2>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          {isDirector && (
-            <label className="text-sm font-bold text-[var(--color-text)]">
-              Equipe
-              <select aria-label="Equipe" value={selectedSquadId} onChange={(event) => changeSquad(event.target.value)} className="mt-1 block min-w-56 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal text-[var(--color-text)]">
-                <option value={ALL_SQUADS}>Todas as equipes</option>
-                {squadOptions.map((squad) => <option key={squad.id} value={squad.id}>{squad.name}</option>)}
-                {entries.some((entry) => !hasSquad(entry)) && <option value={NO_SQUAD}>Sem equipe</option>}
-              </select>
-            </label>
-          )}
-          <label className="text-sm font-bold text-[var(--color-text)]">
-            Colaborador
-            <select aria-label="Colaborador" value={selectedCollaboratorId} onChange={(event) => changeCollaborator(event.target.value)} className="mt-1 block min-w-56 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal text-[var(--color-text)]">
-              <option value={ALL_COLLABORATORS}>Todos da equipe</option>
-              {collaboratorOptions.map((collaborator) => <option key={collaborator.id} value={collaborator.id}>{collaborator.name}</option>)}
-            </select>
-          </label>
-        </div>
-      </div>
-      <MonthlyCalendar
-        monthKey={monthKey}
-        selectedDate={selectedDate}
-        days={days}
-        managerDayLabels={dayLabels}
-        onMonthChange={(nextMonth) => { setMonthKey(nextMonth); setOpenedEntries(null) }}
-        onSelectDate={(date) => { setSelectedDate(date); if (!previewsByDate[date]) setOpenedEntries(null) }}
-        onOpenManagerDay={(date) => setOpenedEntries(previewsByDate[date] ?? null)}
-      />
-      {openedEntries && (
-        <div role="dialog" aria-modal="true" aria-labelledby="manager-calendar-detail-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOpenedEntries(null)}>
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-secondary)]">Detalhes dos apontamentos</p>
-                <h3 id="manager-calendar-detail-title" className="mt-1 text-xl font-extrabold text-[var(--color-text)]">{formatDatePtBr(openedEntries[0].entryDate)}</h3>
-              </div>
-              <button type="button" onClick={() => setOpenedEntries(null)} className="rounded-lg px-2 py-1 text-xl text-[var(--color-text-muted)]" aria-label="Fechar detalhes">×</button>
-            </div>
-            <div className="mt-5 space-y-3">
-              {openedEntries.map((entry) => (
-                <article key={entry.id} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <h4 className="font-extrabold text-[var(--color-text)]">{entry.collaboratorName}</h4>
-                      <p className="mt-1 text-sm text-[var(--color-text-muted)]">{entry.projectCode || entry.activityName || 'Atividade não informada'}</p>
-                    </div>
-                    <span className="text-sm font-bold text-[var(--color-text)]">{formatMinutes(entry.durationMinutes)} · {statusLabel(entry.status)}</span>
-                  </div>
-                  {entry.details && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text)]">{entry.details}</p>}
-                </article>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  )
+  return <section className="space-y-4" aria-label="Calendário gerencial">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-secondary)]">Gestão</p><h2 className="text-xl font-extrabold text-[var(--color-text)]">Calendário da equipe</h2></div><div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      {isDirector && departments.length > 0 && <label className="text-sm font-bold text-[var(--color-text)]">Departamento<select aria-label="Departamento do calendário" value={selectedDepartment} onChange={(event) => changeDepartment(event.target.value)} className="mt-1 block min-w-48 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal"><option>{ALL_DEPARTMENTS}</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>}
+      <label className="text-sm font-bold text-[var(--color-text)]">Equipe<select aria-label="Equipe do calendário" value={selectedTeam} onChange={(event) => changeTeam(event.target.value)} className="mt-1 block min-w-48 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal"><option>{ALL_TEAMS}</option>{filteredSquads.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
+      <label className="text-sm font-bold text-[var(--color-text)]">Colaborador<select aria-label="Colaborador" value={selectedCollaboratorId} onChange={(event) => { setSelectedCollaboratorId(event.target.value); setOpenedEntries(null) }} className="mt-1 block min-w-48 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal"><option value={ALL}>Todos</option>{visiblePeople.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+    </div></div>
+    {balanceError && <p role="alert" className="text-xs text-[var(--color-danger)]">{balanceError}</p>}{balanceLoading && <p role="status" className="text-xs text-[var(--color-text-muted)]">Atualizando saldo do colaborador…</p>}
+    {selectedCollaboratorId !== ALL && balanceAggregate && <section className="grid gap-3 sm:grid-cols-3" aria-label="Saldo do colaborador"><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Saldo acumulado</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.balanceMinutes) : 'Carga horária ainda não definida'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Horas extras</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.extraMinutes) : '—'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Dias pendentes</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? balanceAggregate.pendingDays : 'Carga horária ainda não definida'}</p></article></section>}
+    <MonthlyCalendar monthKey={monthKey} selectedDate={selectedDate} days={days} managerDayLabels={managerDayLabels} managerEntryDates={entryDates} onMonthChange={(next) => { setMonthKey(next); setOpenedEntries(null) }} onSelectDate={setSelectedDate} onOpenManagerDay={(date) => setOpenedEntries(entryGroupsByDate[date] ?? [])} />
+    {openedEntries && <div role="dialog" aria-modal="true" aria-labelledby="manager-calendar-detail-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOpenedEntries(null)}><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-secondary)]">Detalhes dos apontamentos</p><h3 id="manager-calendar-detail-title" className="mt-1 text-xl font-extrabold text-[var(--color-text)]">{formatDatePtBr(openedEntries[0]?.entryDate ?? selectedDate)}</h3></div><button type="button" onClick={() => setOpenedEntries(null)} className="rounded-lg px-2 py-1 text-xl text-[var(--color-text-muted)]" aria-label="Fechar detalhes">×</button></div>{openedEntries.length === 0 ? <p className="mt-4 text-sm ui-text-muted">Nenhum apontamento neste dia.</p> : <div className="mt-5 space-y-5">{Array.from(openedEntries.reduce<Map<string, PreviewEntry[]>>((groups, entry) => { groups.set(entry.collaboratorId, [...(groups.get(entry.collaboratorId) ?? []), entry]); return groups }, new Map()).entries()).map(([id, group]) => <section key={id} aria-label={`Apontamentos de ${group[0].collaboratorName}`}><h4 className="mb-2 font-bold text-[var(--color-text)]">{group[0].collaboratorName}</h4><div className="space-y-2">{group.map((entry) => <article key={entry.id} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-4"><div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h5 className="font-extrabold text-[var(--color-text)]">{entry.projectCode}{entry.projectTitle ? ` · ${entry.projectTitle}` : ''}</h5><p className="mt-1 text-sm text-[var(--color-text-muted)]">{entry.activityName || 'Atividade não informada'}</p><p className="mt-1 text-xs text-[var(--color-text-muted)]">{entry.startTime && entry.endTime ? `${entry.startTime}–${entry.endTime}` : 'Horário não informado'}</p></div><span className="text-sm font-bold text-[var(--color-text)]">{formatMinutes(entry.durationMinutes)} · {statusLabel(entry.status)}</span></div>{entry.details && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text)]">{entry.details}</p>}</article>)}</div></section>)}</div>}</div></div>}
+  </section>
 }

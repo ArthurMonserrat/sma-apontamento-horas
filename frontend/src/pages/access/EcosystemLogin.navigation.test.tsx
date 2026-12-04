@@ -119,7 +119,7 @@ describe('acesso ao ecossistema', () => {
   it('bloqueia o Banco 1 para quem não tem acesso liberado e explica o motivo', async () => {
     await act(async () => renderLogin('/?modulo=banco1', corporateSession('COLLABORATOR', 'colaborador', [])))
 
-    expect(container.textContent).toContain('não tem acesso ao Apontamento 1')
+    expect(container.textContent).toContain('não tem acesso ao apontamento de horas')
     expect(findButton('Acesso não autorizado')?.disabled).toBe(true)
     expect(container.textContent).not.toContain('Area colaborador')
   })

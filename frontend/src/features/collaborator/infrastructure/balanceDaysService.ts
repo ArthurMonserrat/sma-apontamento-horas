@@ -39,6 +39,8 @@ export type BalanceDayRow = {
   pending: boolean
 }
 
+export type CollaboratorBalanceDay = { collaboratorId: string; day: BalanceDay }
+
 function sourceOf(value: string | null): BalanceDay['workloadSource'] {
   return value === 'JOB_TITLE' || value === 'SUPERVISOR_EXCEPTION' ? value : null
 }
@@ -112,6 +114,32 @@ export class SupabaseBalanceDaysService {
       throw corporateDataError(error, 'Não foi possível carregar o calendário de saldo.')
     }
     return (Array.isArray(data) ? data : []).map((row) => toBalanceDay(row as BalanceDayRow))
+  }
+
+  async listForCollaborators(collaboratorIds: string[], startDate: string, endDate: string): Promise<CollaboratorBalanceDay[]> {
+    const client = this.getClient()
+    if (!client) throw new Error('Sessão corporativa indisponível. Entre novamente.')
+    const profileIds = Array.from(new Set(collaboratorIds.filter(Boolean)))
+    if (profileIds.length === 0) return []
+    const { data, error } = await client.rpc('banco1_get_team_balance_days', {
+      p_profile_ids: profileIds,
+      p_start_date: startDate,
+      p_end_date: endDate,
+    })
+    if (error) {
+      if (error.code === 'PGRST202' || /banco1_get_team_balance_days|function .* does not exist/i.test(error.message ?? '')) {
+        const rows = await Promise.all(profileIds.map(async (collaboratorId) => ({
+          collaboratorId,
+          days: await this.list(collaboratorId, startDate, endDate),
+        })))
+        return rows.flatMap(({ collaboratorId, days }) => days.map((day) => ({ collaboratorId, day })))
+      }
+      throw corporateDataError(error, 'Não foi possível carregar o calendário da equipe.')
+    }
+    return (Array.isArray(data) ? data : []).map((row) => {
+      const balanceRow = row as BalanceDayRow & { collaborator_id: string }
+      return { collaboratorId: balanceRow.collaborator_id, day: toBalanceDay(balanceRow) }
+    })
   }
 }
 

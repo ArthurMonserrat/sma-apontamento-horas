@@ -26,11 +26,11 @@ type BalanceRow = {
 }
 
 export function balanceMigrationError() {
-  return new Error('A migration de saldo do Banco 1 ainda não foi aplicada neste ambiente.')
+  return new Error('O saldo ainda não está disponível neste ambiente. Contate a Administração.')
 }
 
 export function requireBalanceAggregate(aggregate: BalanceAggregate | null): BalanceAggregate {
-  if (!aggregate) throw new Error('O banco não retornou o resumo de saldo do Banco 1.')
+  if (!aggregate) throw new Error('Não foi possível carregar o resumo do saldo.')
   return aggregate
 }
 
@@ -68,7 +68,7 @@ export class SupabaseBalanceSummaryService {
       throw corporateDataError(error, 'Não foi possível carregar o saldo acumulado.')
     }
     const row = Array.isArray(data) ? data[0] : data
-    if (!row) throw new Error('O banco não retornou o resumo de saldo do Banco 1.')
+    if (!row) throw new Error('Não foi possível carregar o resumo do saldo.')
     return toAggregate(row as BalanceRow)
   }
 }

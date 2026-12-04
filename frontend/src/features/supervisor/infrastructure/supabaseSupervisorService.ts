@@ -43,8 +43,14 @@ export class SupabaseSupervisorService implements SupervisorService {
   }
 
   private async toEntries(rows: Banco1TimeEntryRow[]) {
-    const people = await this.listPeople().catch(() => [] as CorporatePerson[])
+    const [people, projectCatalog, activityCatalog] = await Promise.all([
+      this.listPeople().catch(() => [] as CorporatePerson[]),
+      this.client().from('banco1_project_catalog').select('code,title'),
+      this.client().rpc('banco1_get_activity_catalog'),
+    ])
     const names = new Map(people.map((person) => [person.id, person.name]))
+    const projectTitles = new Map(((projectCatalog.data ?? []) as Array<{ code: string; title: string | null }>).map((item) => [item.code, item.title]))
+    const activityNames = new Map(((activityCatalog.data ?? []) as Array<{ activity_id: string; activity_name: string }>).map((item) => [item.activity_id, item.activity_name]))
     const daysUntilClosing = this.daysUntilClosing()
     return rows.map<SupervisorPendingEntry>((row) => {
       const status = approvalStatus(row)
@@ -54,9 +60,12 @@ export class SupabaseSupervisorService implements SupervisorService {
         collaboratorName: names.get(row.collaborator_id) ?? 'Colaborador',
         entryDate: row.entry_date,
         projectCode: row.project_code,
+        projectTitle: projectTitles.get(row.project_code) ?? undefined,
+        startTime: row.start_time?.slice(0, 5) ?? undefined,
+        endTime: row.end_time?.slice(0, 5) ?? undefined,
         durationMinutes: Number(row.duration_minutes),
         status,
-        activityName: row.activity_id,
+        activityName: activityNames.get(row.activity_id) ?? row.activity_id,
         details: row.details ?? undefined,
         assignmentSnapshot: row.assignment_snapshot,
         rejectionReason: row.status === 'CANCELLED'
