@@ -13,7 +13,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['sma-logo-32.png', 'sma-logo-192.png', 'sma-logo-512.png', 'apple-touch-icon.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,

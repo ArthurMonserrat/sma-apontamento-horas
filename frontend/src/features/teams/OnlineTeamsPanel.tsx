@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CorporatePerson } from '../corporate/corporateData'
 import { onlineTeamService, type OnlineTeam, type OnlineTeamService, type PendingPreregisteredPerson, type TeamDepartment } from './infrastructure/onlineTeamService'
+import { withTimeout } from '../../shared/lib/withTimeout'
 
 type FormState = {
   id?: string
@@ -62,19 +63,23 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
 
   const load = useCallback(async () => {
     setLoading(true)
+    setError(null)
     try {
-      const loadedPeople = await service.listPeopleForTeams()
-      const [loadedPendingPeople, loadedDepartments] = await Promise.all([
-        typeof service.listPendingPreregisteredPeopleForTeams === 'function' ? service.listPendingPreregisteredPeopleForTeams() : Promise.resolve([]),
-        typeof service.listDepartmentsForTeams === 'function' ? service.listDepartmentsForTeams() : Promise.resolve([]),
-      ])
-      const loadedTeams = await service.listTeams(loadedPeople, loadedPendingPeople)
+      const [loadedPeople, loadedPendingPeople, loadedDepartments, loadedTeams] = await withTimeout((async () => {
+        const loadedPeople = await service.listPeopleForTeams()
+        const [loadedPendingPeople, loadedDepartments] = await Promise.all([
+          typeof service.listPendingPreregisteredPeopleForTeams === 'function' ? service.listPendingPreregisteredPeopleForTeams() : Promise.resolve([]),
+          typeof service.listDepartmentsForTeams === 'function' ? service.listDepartmentsForTeams() : Promise.resolve([]),
+        ])
+        const loadedTeams = await service.listTeams(loadedPeople, loadedPendingPeople)
+        return [loadedPeople, loadedPendingPeople, loadedDepartments, loadedTeams] as const
+      })(), 15_000, 'O carregamento das supervisões demorou mais que o esperado. Verifique sua conexão e tente novamente.')
       setPeople(loadedPeople)
       setTeams(loadedTeams)
       setPendingPeople(loadedPendingPeople)
       setDepartments(loadedDepartments)
-      setError(null)
     } catch (cause) {
+      console.error('[Equipes] Falha ao carregar supervisões', cause)
       setError(cause instanceof Error ? cause.message : 'Não foi possível carregar as supervisões.')
     } finally {
       setLoading(false)
@@ -367,6 +372,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         </div>
       )}
 
+      {error && <div className="flex flex-wrap items-center gap-3" role="alert"><p className="text-sm text-[var(--color-danger)]">{error}</p><button type="button" onClick={() => void load()} disabled={isLoading} className="rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm font-bold text-[var(--color-primary)] disabled:opacity-60">{isLoading ? 'Tentando…' : 'Tentar novamente'}</button></div>}
       {isLoading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Carregando supervisões…</p>
       ) : teams.length === 0 ? (

@@ -40,6 +40,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) {
@@ -51,6 +53,32 @@ function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) 
 const button = (label: string) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes(label))!
 
 describe('OnlineTeamsPanel', () => {
+  it('mostra erro claro e permite tentar novamente quando o carregamento falha', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    service.listPeopleForTeams = vi.fn()
+      .mockRejectedValueOnce(new Error('Falha ao consultar banco1_people.'))
+      .mockResolvedValueOnce([renato, hugo, hamilton])
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Falha ao consultar banco1_people.')
+    expect(button('Tentar novamente')).toBeTruthy()
+    expect(log).toHaveBeenCalledWith('[Equipes] Falha ao carregar supervisões', expect.any(Error))
+    await act(async () => { button('Tentar novamente').click() })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.textContent).toContain('Sem supervisão')
+  })
+
+  it('encerra o indicador de carregamento se o serviço nunca responder', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    service.listPeopleForTeams = vi.fn(() => new Promise<CorporatePerson[]>(() => undefined))
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+    expect(container.textContent).toContain('Carregando supervisões…')
+    await act(async () => { vi.advanceTimersByTime(15_000) })
+    expect(container.textContent).toContain('O carregamento das supervisões demorou mais que o esperado.')
+    expect(button('Tentar novamente')).toBeTruthy()
+    expect(container.textContent).not.toContain('Carregando supervisões…')
+  })
+
   it('cria a supervisão do Renato com Hugo e Hamilton e mostra na lista', async () => {
     await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
     expect(container.textContent).toContain('Nenhuma supervisão cadastrada ainda.')
