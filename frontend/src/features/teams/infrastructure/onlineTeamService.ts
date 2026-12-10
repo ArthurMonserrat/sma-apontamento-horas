@@ -20,6 +20,8 @@ export type OnlineTeam = {
   coSupervisorPreregistrationIds?: string[]
   departmentId: string | null
   members: CorporatePerson[]
+  /** Pessoas pré-cadastradas vinculadas à equipe, ainda sem perfil autenticado. */
+  pendingMembers?: PendingPreregisteredPerson[]
 }
 
 export type PendingPreregisteredPerson = {
@@ -138,7 +140,13 @@ export class OnlineTeamService {
     for (const item of memberRows) membersByTeam.set(String(item.team_id), [...(membersByTeam.get(String(item.team_id)) ?? []), String(item.profile_id)])
     const pendingById = new Map(pendingPeople.map((person) => [person.id, person]))
     const departmentByTeam = new Map(((departmentLinks.data ?? []) as Array<{ team_id: string; department_id: string }>).map((item) => [String(item.team_id), String(item.department_id)]))
-    return ((data ?? []) as TeamRow[]).map((row) => ({
+    return ((data ?? []) as TeamRow[]).map((row) => {
+      const pendingMembers = pendingRoleRows
+        .filter((item) => item.team_id === row.id && item.role === 'MEMBER')
+        .map((item) => pendingById.get(item.preregistration_id))
+        .filter((person): person is PendingPreregisteredPerson => Boolean(person && person.requestedRole === 'colaborador'))
+        .sort((left, right) => left.name.localeCompare(right.name, 'pt-BR'))
+      return ({
       id: row.id,
       name: row.name,
       supervisorId: row.supervisor_id,
@@ -156,7 +164,9 @@ export class OnlineTeamService {
       departmentId: departmentByTeam.get(row.id) ?? null,
       members: (memberLinks.error || memberRows.length === 0 ? loadedPeople.filter((person) => person.teamId === row.id) : (membersByTeam.get(row.id) ?? []).map((id) => byId.get(id)).filter((person): person is CorporatePerson => Boolean(person)))
         .sort((left, right) => left.name.localeCompare(right.name, 'pt-BR')),
-    }))
+      ...(pendingMembers.length > 0 ? { pendingMembers } : {}),
+    })
+    })
   }
 
   async saveTeam(input: SaveOnlineTeamInput) {

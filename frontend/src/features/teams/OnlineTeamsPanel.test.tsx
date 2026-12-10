@@ -16,6 +16,7 @@ let teams: OnlineTeam[]
 let service: OnlineTeamService
 const pendingPatricia: PendingPreregisteredPerson = { id: 'pre-patricia', name: 'Patrícia Costa', email: 'patricia@sma-eng.com.br', jobTitle: 'Estagiário', departmentIds: ['d-projetos'], teamId: null, requestedRole: 'colaborador' }
 const pendingSupervisor: PendingPreregisteredPerson = { id: 'pre-supervisor', name: 'Vinícius Simões Passos', email: 'vinicius@sma-eng.com.br', jobTitle: 'Supervisor', departmentIds: ['d-projetos'], teamId: null, requestedRole: 'supervisor' }
+const pendingCoSupervisor: PendingPreregisteredPerson = { id: 'pre-co-supervisor', name: 'Marina Duarte', email: 'marina@sma-eng.com.br', jobTitle: 'Supervisora', departmentIds: ['d-projetos'], teamId: null, requestedRole: 'supervisor' }
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -94,7 +95,49 @@ describe('OnlineTeamsPanel', () => {
     expect(service.saveTeam).toHaveBeenCalledWith({ name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: [], memberIds: ['hamilton'], departmentId: 'd-projetos', pendingPreregistrationIds: ['pre-patricia'] })
     expect(container.textContent).toContain('Supervisão criada.')
     expect(container.textContent).toContain('Supervisor: Renato Resende')
-    expect(container.textContent).toContain('2 colaborador(es)')
+    expect(container.textContent).toContain('2 colaboradores')
+  })
+
+  it('mostra pré-cadastrados no card, inclui-os na contagem e marca supervisores pendentes', async () => {
+    const assignedMember = { ...pendingPatricia, teamId: 't1', teamIds: ['t1'] }
+    const assignedSupervisor = { ...pendingSupervisor, teamId: 't1', teamIds: ['t1'] }
+    const assignedCoSupervisor = { ...pendingCoSupervisor, teamId: 't1', teamIds: ['t1'] }
+    teams = [{
+      id: 't1', name: 'Projetos S20', supervisorId: null, supervisorName: pendingSupervisor.name,
+      supervisorPreregistrationId: pendingSupervisor.id, coSupervisorIds: [],
+      coSupervisorNames: [pendingCoSupervisor.name], coSupervisorPreregistrationIds: [pendingCoSupervisor.id],
+      departmentId: 'd-projetos', members: [hamilton], pendingMembers: [assignedMember],
+    } as OnlineTeam]
+    service.listPendingPreregisteredPeopleForTeams = vi.fn(async () => [assignedMember, assignedSupervisor, assignedCoSupervisor])
+
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+
+    expect(container.textContent).toContain('2 colaboradores, 1 aguardando primeiro acesso')
+    expect(container.textContent).toContain('Patrícia Costa')
+    expect(container.textContent).toContain('Vinícius Simões Passos aguardando primeiro acesso')
+    expect(container.textContent).toContain('Marina Duarte aguardando primeiro acesso')
+    const unassignedProjects = container.querySelector('section[aria-label="Sem supervisão em Projetos"]')
+    expect(unassignedProjects?.textContent).not.toContain('Patrícia Costa')
+  })
+
+  it('abre a edição com pré-cadastrados já marcados e permite removê-los da equipe', async () => {
+    const assignedMember = { ...pendingPatricia, teamId: 't1', teamIds: ['t1'] }
+    teams = [{
+      id: 't1', name: 'Projetos S20', supervisorId: 'renato', supervisorName: renato.name,
+      coSupervisorIds: [], coSupervisorNames: [], departmentId: 'd-projetos',
+      members: [hamilton], pendingMembers: [assignedMember],
+    } as OnlineTeam]
+    service.listPendingPreregisteredPeopleForTeams = vi.fn(async () => [assignedMember, pendingSupervisor])
+
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+    await act(async () => { button('Editar').click() })
+    const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+      .find((item) => item.closest('label')?.textContent?.includes('Patrícia Costa'))
+    expect(checkbox?.checked).toBe(true)
+    await act(async () => { checkbox!.click() })
+    await act(async () => { button('Salvar').click() })
+
+    expect(service.saveTeam).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', pendingPreregistrationIds: [] }))
   })
 
   it('a diretoria define o cargo de quem está na supervisão e de quem está sem supervisão', async () => {

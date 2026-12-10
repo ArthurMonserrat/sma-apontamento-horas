@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ManagerCalendar } from './ManagerCalendar'
+import { getCorporateToday } from '../../shared/lib/date'
 
 const { balanceDaysList, balanceSummaryGet } = vi.hoisted(() => ({ balanceDaysList: vi.fn(), balanceSummaryGet: vi.fn() }))
 vi.mock('../collaborator/infrastructure/balanceDaysService', () => ({
@@ -81,7 +82,7 @@ describe('ManagerCalendar (diretoria)', () => {
     const collaborator = container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!
     await act(async () => { collaborator.value = 'arthur'; collaborator.dispatchEvent(new Event('change', { bubbles: true })) })
     expect(balanceDaysList).toHaveBeenCalledWith('arthur', '2026-12-01', '2026-12-31')
-    expect(balanceSummaryGet).toHaveBeenCalledWith('arthur', '1900-01-01', '2026-12-04')
+    expect(balanceSummaryGet).toHaveBeenCalledWith('arthur', '1900-01-01', getCorporateToday())
     expect(container.textContent).toContain('Saldo acumulado')
   })
 })
