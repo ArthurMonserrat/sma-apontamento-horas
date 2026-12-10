@@ -34,6 +34,17 @@ describe('OnlineTeamService', () => {
     expect(teams).toEqual([{ id: 't1', name: 'S12 - RENATO', supervisorId: 'renato', supervisorName: 'Renato Resende', coSupervisorIds: [], coSupervisorNames: [], supervisorPreregistrationId: null, coSupervisorPreregistrationIds: [], departmentId: null, members: [people[2], people[1]] }])
   })
 
+  it('inclui pré-cadastros vinculados como membros pendentes sem misturá-los aos perfis ativos', async () => {
+    const pendingMember = { id: 'pre-member', name: 'Patrícia Costa', email: 'patricia@sma-eng.com.br', jobTitle: 'Estagiário', departmentIds: ['d-projetos'], teamId: 't1', teamIds: ['t1'], requestedRole: 'colaborador' as const }
+    fake.tables.set('banco1_preregistration_team_roles', [{ team_id: 't1', preregistration_id: pendingMember.id, role: 'MEMBER', active: true }])
+    fake.tables.set('team_members', [{ team_id: 't1', profile_id: 'hamilton', module: 'BANCO_1', active: true }])
+
+    const [team] = await service.listTeams(people, [pendingMember])
+
+    expect(team.members).toEqual([people[2]])
+    expect(team.pendingMembers).toEqual([pendingMember])
+  })
+
   it('salva pela função do banco sem repetir pessoas nem incluir o supervisor como membro', async () => {
     await expect(service.saveTeam({ name: 'S12 - RENATO', supervisorId: 'renato', memberIds: ['hugo', 'hamilton', 'hugo', 'renato'], departmentId: 'd-projetos' })).resolves.toBe('t1')
     expect(fake.calls.at(-1)).toMatchObject({ rpc: 'banco1_save_team_directory', payload: { p_team_id: null, p_team_name: 'S12 - RENATO', p_supervisor_id: 'renato', p_member_ids: ['hugo', 'hamilton'], p_co_supervisor_ids: [], p_team_department_id: 'd-projetos', p_member_preregistration_ids: [] } })

@@ -103,7 +103,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     setError(null)
     setPersonSearch('')
     setSupervisorSearch('')
-    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorPreregistrationId ? `prereg:${team.supervisorPreregistrationId}` : team.supervisorId ?? '', coSupervisorIds: [...team.coSupervisorIds, ...(team.coSupervisorPreregistrationIds ?? []).map((id) => `prereg:${id}`)], memberIds: team.members.map((member) => member.id), departmentId: team.departmentId ?? '', pendingPreregistrationIds: pendingPeople.filter((person) => person.teamId === team.id && person.requestedRole === 'colaborador').map((person) => person.id) })
+    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorPreregistrationId ? `prereg:${team.supervisorPreregistrationId}` : team.supervisorId ?? '', coSupervisorIds: [...team.coSupervisorIds, ...(team.coSupervisorPreregistrationIds ?? []).map((id) => `prereg:${id}`)], memberIds: team.members.map((member) => member.id), departmentId: team.departmentId ?? '', pendingPreregistrationIds: pendingPeople.filter((person) => person.requestedRole === 'colaborador' && (person.teamIds?.includes(team.id) || person.teamId === team.id)).map((person) => person.id) })
   }
 
   function toggleCoSupervisor(personId: string) {
@@ -162,7 +162,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         coSupervisorIds: form.coSupervisorIds,
         memberIds: form.memberIds,
         ...(form.departmentId ? { departmentId: form.departmentId } : {}),
-        ...(form.pendingPreregistrationIds.length > 0 ? { pendingPreregistrationIds: form.pendingPreregistrationIds } : {}),
+        pendingPreregistrationIds: form.pendingPreregistrationIds,
       }
       await service.saveTeam(payload)
       setMessage(form.id ? 'Supervisão atualizada.' : 'Supervisão criada.')
@@ -384,19 +384,32 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-base font-extrabold text-[var(--color-text)]">{team.name}</h3>
-                  <p className="text-sm font-bold text-[var(--color-primary)]">{team.coSupervisorNames.length > 0 ? 'Supervisores' : 'Supervisor'}: {[team.supervisorName, ...team.coSupervisorNames].join(', ')}</p>
+                  <p className="text-sm font-bold text-[var(--color-primary)]">
+                    {team.coSupervisorNames.length > 0 ? 'Supervisores' : 'Supervisor'}:{' '}
+                    {[team.supervisorName, ...team.coSupervisorNames].map((name, index) => {
+                      const pendingIds = [team.supervisorPreregistrationId, ...(team.coSupervisorPreregistrationIds ?? [])]
+                      const personId = pendingIds.find((id) => id && pendingPeople.find((person) => person.id === id)?.name === name)
+                      return <span key={`${name}:${index}`}>{index > 0 ? ', ' : ''}{name}{personId && <small className="ml-1 font-normal text-[var(--color-text-muted)]">{' '}aguardando primeiro acesso</small>}</span>
+                    })}
+                  </p>
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <button type="button" onClick={() => startEdit(team)} disabled={isSaving} className="rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs font-bold text-[var(--color-primary)]">Editar</button>
                   <button type="button" onClick={() => void deactivate(team)} disabled={isSaving} className="rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs font-bold text-[var(--color-danger)]">Desativar</button>
                 </div>
               </div>
-              <p className="mt-3 text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">{team.members.length} colaborador(es)</p>
+              <p className="mt-3 text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">{team.members.length + (team.pendingMembers?.length ?? 0)} colaboradores{(team.pendingMembers?.length ?? 0) > 0 && `, ${team.pendingMembers!.length} aguardando primeiro acesso`}</p>
               <ul className="mt-1 space-y-1.5 text-sm text-[var(--color-text)]">
                 {team.members.map((member) => (
                   <li key={member.id} className="flex items-center justify-between gap-2">
                     <span>{member.name}</span>
                     <JobTitleSelect person={member} disabled={isSaving} onChange={(person, title) => void changeJobTitle(person, title)} />
+                  </li>
+                ))}
+                {(team.pendingMembers ?? []).map((member) => (
+                  <li key={member.id} className="text-sm text-[var(--color-text)]">
+                    <span>{member.name}</span>
+                    <small className="ml-2 text-xs text-[var(--color-primary)]">aguardando primeiro acesso</small>
                   </li>
                 ))}
               </ul>
