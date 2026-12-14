@@ -24,6 +24,7 @@ import { useTour } from '../../app/providers/tourContext'
 import { NavigationIcon, type NavigationIconName } from '../../shared/ui/NavigationIcon'
 import { HoursReportsPanel } from '../../features/reports/hours/HoursReportsPanel'
 import { WorkloadManagementPanel } from '../../features/workloads/WorkloadManagementPanel'
+import { SupervisorTeamManagementPanel } from '../../features/supervisor/SupervisorTeamManagementPanel'
 
 type ActiveView = 'entries' | 'history' | 'reports' | 'workloads' | 'profile'
 type EntryStatusFilter = 'ALL' | SupervisorPendingEntry['status']
@@ -534,6 +535,7 @@ export function SupervisorPage() {
                   collaborators={dashboard.collaborators}
                   role="SUPERVISOR"
                 />
+                <SupervisorTeamManagementPanel refreshDashboard={dashboard.reload} />
                 <BalancePeriodFilter
                   startDate={range.startDate}
                   endDate={range.endDate}

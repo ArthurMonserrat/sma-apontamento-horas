@@ -22,6 +22,12 @@ O grupo de atividades pode ser consultado e administrado no painel **Departament
 
 A lista **Sem supervisão** agrupa por departamento as pessoas ativas e pré-cadastradas que ainda não pertencem a uma equipe daquele departamento. A mesma pessoa pode aparecer em mais de um grupo se tiver mais de um departamento.
 
+## Cargas horárias e administração pelos supervisores
+
+Supervisores podem administrar somente as equipes em que são supervisor principal ou adicional. Eles podem adicionar profissionais ativos do mesmo departamento, mover alguém de outra equipe do mesmo departamento após confirmar o aviso, vincular pré-cadastros existentes, remover membros (com histórico) e criar pré-cadastros de colaboradores. O papel, o acesso ao sistema e o estado ativo do perfil continuam sob responsabilidade da diretoria.
+
+As exceções de carga dos membros são registradas em **Cargas horárias**. Uma exceção **Fixa** continua até ser encerrada ou substituída; uma exceção **Por período** vale entre as datas informadas e prevalece sobre uma fixa nos dias em que coincidirem. A carga fora das exceções vem do cargo. A tela não permite iniciar uma exceção em data passada nem alterar o saldo histórico.
+
 ## Cuidados
 
 - Não crie contas manuais no Microsoft ou no Supabase para pessoas pré-cadastradas. O primeiro login corporativo vincula o cadastro existente.

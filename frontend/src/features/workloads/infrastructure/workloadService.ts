@@ -290,46 +290,22 @@ export class SupabaseWorkloadService {
 
   async saveVersion(collaboratorId: string, input: WorkloadVersionInput) {
     if (!isIsoDate(input.effectiveFrom) || !validWeekdayMinutes(input.weekdayMinutes)) throw new Error('Informe uma carga horária válida e uma data de vigência válida.')
-    const client = this.client()
-    const versions = await this.listVersions(collaboratorId)
-    const sameDate = versions.find((version) => version.effectiveFrom === input.effectiveFrom)
-    const dailyMinutes = Math.round(Object.values(input.weekdayMinutes).reduce((sum, value) => sum + value, 0) / 5)
-    if (sameDate) {
-      const { data, error } = await client.from('workloads').update({
-        daily_minutes_target: dailyMinutes,
-        monday_minutes_target: input.weekdayMinutes.monday,
-        tuesday_minutes_target: input.weekdayMinutes.tuesday,
-        wednesday_minutes_target: input.weekdayMinutes.wednesday,
-        thursday_minutes_target: input.weekdayMinutes.thursday,
-        friday_minutes_target: input.weekdayMinutes.friday,
-        saturday_minutes_target: 0,
-        sunday_minutes_target: 0,
-      }).eq('id', sameDate.id).select('*').single()
-      if (error) throw corporateDataError(error, 'Não foi possível atualizar a carga horária.')
-      return rowToVersion(data as WorkloadRow)
-    }
-    const previous = versions.filter((version) => version.effectiveFrom < input.effectiveFrom).at(-1)
-    if (previous) {
-      const validTo = new Date(`${input.effectiveFrom}T12:00:00.000Z`)
-      validTo.setUTCDate(validTo.getUTCDate() - 1)
-      const { error } = await client.from('workloads').update({ valid_to: validTo.toISOString().slice(0, 10) }).eq('id', previous.id)
-      if (error) throw corporateDataError(error, 'Não foi possível encerrar a vigência anterior.')
-    }
-    const { data, error } = await client.from('workloads').insert({
-      profile_id: collaboratorId,
-      daily_minutes_target: dailyMinutes,
-      monday_minutes_target: input.weekdayMinutes.monday,
-      tuesday_minutes_target: input.weekdayMinutes.tuesday,
-      wednesday_minutes_target: input.weekdayMinutes.wednesday,
-      thursday_minutes_target: input.weekdayMinutes.thursday,
-      friday_minutes_target: input.weekdayMinutes.friday,
-      saturday_minutes_target: 0,
-      sunday_minutes_target: 0,
-      valid_from: input.effectiveFrom,
-      valid_to: null,
-    }).select('*').single()
-    if (error) throw corporateDataError(error, 'Não foi possível salvar a carga horária.')
-    return rowToVersion(data as WorkloadRow)
+    const { data, error } = await this.client().rpc('banco1_save_workload_exception', {
+      p_profile_id: collaboratorId,
+      p_exception_type: 'FIXED',
+      p_valid_from: input.effectiveFrom,
+      p_valid_to: null,
+      p_monday_minutes: input.weekdayMinutes.monday,
+      p_tuesday_minutes: input.weekdayMinutes.tuesday,
+      p_wednesday_minutes: input.weekdayMinutes.wednesday,
+      p_thursday_minutes: input.weekdayMinutes.thursday,
+      p_friday_minutes: input.weekdayMinutes.friday,
+    })
+    if (error) throw corporateDataError(error, 'Não foi possível salvar a exceção fixa de carga.')
+    const savedId = String(data)
+    const saved = (await this.listVersions(collaboratorId)).find((version) => version.id === savedId)
+    if (!saved) throw new Error('A exceção foi salva, mas não apareceu no histórico da equipe.')
+    return saved
   }
 }
 

@@ -31,6 +31,11 @@ function emptyGroupDay(date: string): DailySummary {
   return { date, baseExpectedMinutes: 0, expectedMinutes: 0, justifiedMinutes: 0, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0, missingMinutes: 0, balanceMinutes: 0, isFuture: false, hasIntegralEventConflict: false, visualState: 'NO_WORKLOAD', workloadDefined: false }
 }
 
+function unavailableGroupDay(date: string): DailySummary {
+  // A falha ou busca em andamento não é evidência de que a pessoa não tenha carga.
+  return { ...emptyGroupDay(date), visualState: 'NO_SCHEDULE', workloadDefined: true }
+}
+
 function statusLabel(status: SupervisorPendingEntry['status']) {
   if (status === 'APPROVED') return 'Aprovado'
   if (status === 'REJECTED') return 'Rejeitado'
@@ -98,7 +103,8 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
     return eachIsoDate(monthRange.startDate, monthRange.endDate).map((date) => {
       if (selectedCollaboratorId !== ALL) {
         const exact = balanceDaysByCollaborator[selectedCollaboratorId]?.find((day) => day.date === date)
-        return exact ? toDailySummary(exact) : emptyGroupDay(date)
+        if (exact) return toDailySummary(exact)
+        return balanceLoading || balanceError ? unavailableGroupDay(date) : emptyGroupDay(date)
       }
       const rows = selectedCollaboratorIds.flatMap((id) => {
         const day = balanceDaysByCollaborator[id]?.find((candidate) => candidate.date === date)
@@ -114,7 +120,7 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
         isFuture: date > today, hasIntegralEventConflict: false, visualState, workloadDefined: true,
       }
     })
-  }, [balanceDaysByCollaborator, monthRange.endDate, monthRange.startDate, selectedCollaboratorId, selectedCollaboratorIds, today])
+  }, [balanceDaysByCollaborator, balanceError, balanceLoading, monthRange.endDate, monthRange.startDate, selectedCollaboratorId, selectedCollaboratorIds, today])
 
   const entryGroupsByDate = useMemo(() => visibleEntries.reduce<Record<string, PreviewEntry[]>>((result, entry) => {
     const preview: PreviewEntry = { id: entry.id, collaboratorId: entry.collaboratorId, collaboratorName: entry.collaboratorName, entryDate: entry.entryDate, projectCode: entry.projectCode, projectTitle: entry.projectTitle, activityName: entry.activityName, startTime: entry.startTime, endTime: entry.endTime, durationMinutes: entry.durationMinutes, status: entry.status, details: entry.details }
@@ -146,7 +152,7 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
     </div></div>
     {balanceError && <p role="alert" className="text-xs text-[var(--color-danger)]">{balanceError}</p>}{balanceLoading && <p role="status" className="text-xs text-[var(--color-text-muted)]">Atualizando saldo do colaborador…</p>}
     {selectedCollaboratorId !== ALL && balanceAggregate && <section className="grid gap-3 sm:grid-cols-3" aria-label="Saldo do colaborador"><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Saldo acumulado</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.balanceMinutes) : 'Carga horária ainda não definida'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Horas extras</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.extraMinutes) : '—'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Dias pendentes</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? balanceAggregate.pendingDays : 'Carga horária ainda não definida'}</p></article></section>}
-    <MonthlyCalendar monthKey={monthKey} selectedDate={selectedDate} days={days} managerDayLabels={managerDayLabels} managerEntryDates={entryDates} onMonthChange={(next) => { setMonthKey(next); setOpenedEntries(null) }} onSelectDate={setSelectedDate} onOpenManagerDay={(date) => setOpenedEntries(entryGroupsByDate[date] ?? [])} />
+    <MonthlyCalendar monthKey={monthKey} selectedDate={selectedDate} days={days} managerDayLabels={managerDayLabels} managerEntryDates={entryDates} omitNoWorkloadLegend={balanceLoading || Boolean(balanceError)} onMonthChange={(next) => { setMonthKey(next); setOpenedEntries(null) }} onSelectDate={setSelectedDate} onOpenManagerDay={(date) => setOpenedEntries(entryGroupsByDate[date] ?? [])} />
     {openedEntries && <div role="dialog" aria-modal="true" aria-labelledby="manager-calendar-detail-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setOpenedEntries(null)}><div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl" onClick={(event) => event.stopPropagation()}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--color-secondary)]">Detalhes dos apontamentos</p><h3 id="manager-calendar-detail-title" className="mt-1 text-xl font-extrabold text-[var(--color-text)]">{formatDatePtBr(openedEntries[0]?.entryDate ?? selectedDate)}</h3></div><button type="button" onClick={() => setOpenedEntries(null)} className="rounded-lg px-2 py-1 text-xl text-[var(--color-text-muted)]" aria-label="Fechar detalhes">×</button></div>{openedEntries.length === 0 ? <p className="mt-4 text-sm ui-text-muted">Nenhum apontamento neste dia.</p> : <div className="mt-5 space-y-5">{Array.from(openedEntries.reduce<Map<string, PreviewEntry[]>>((groups, entry) => { groups.set(entry.collaboratorId, [...(groups.get(entry.collaboratorId) ?? []), entry]); return groups }, new Map()).entries()).map(([id, group]) => <section key={id} aria-label={`Apontamentos de ${group[0].collaboratorName}`}><h4 className="mb-2 font-bold text-[var(--color-text)]">{group[0].collaboratorName}</h4><div className="space-y-2">{group.map((entry) => <article key={entry.id} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] p-4"><div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h5 className="font-extrabold text-[var(--color-text)]">{entry.projectCode}{entry.projectTitle ? ` · ${entry.projectTitle}` : ''}</h5><p className="mt-1 text-sm text-[var(--color-text-muted)]">{entry.activityName || 'Atividade não informada'}</p><p className="mt-1 text-xs text-[var(--color-text-muted)]">{entry.startTime && entry.endTime ? `${entry.startTime}–${entry.endTime}` : 'Horário não informado'}</p></div><span className="text-sm font-bold text-[var(--color-text)]">{formatMinutes(entry.durationMinutes)} · {statusLabel(entry.status)}</span></div>{entry.details && <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[var(--color-text)]">{entry.details}</p>}</article>)}</div></section>)}</div>}</div></div>}
   </section>
 }

@@ -85,4 +85,23 @@ describe('ManagerCalendar (diretoria)', () => {
     expect(balanceSummaryGet).toHaveBeenCalledWith('arthur', '1900-01-01', getCorporateToday())
     expect(container.textContent).toContain('Saldo acumulado')
   })
+
+  it('mostra o erro da consulta sem converter a falha em “Carga não definida”', async () => {
+    balanceDaysList.mockRejectedValueOnce(new Error('Você não tem permissão para consultar esta pessoa.'))
+    await act(async () => {
+      root.render(<ManagerCalendar
+        role="SUPERVISOR"
+        entries={[]}
+        squads={[{ id: 't1', name: 'S6' }]}
+        collaborators={[{ id: 'arthur', name: 'Arthur', teamIds: ['t1'] }]}
+      />)
+    })
+    const collaborator = container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!
+    await act(async () => {
+      collaborator.value = 'arthur'
+      collaborator.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(container.textContent).toContain('Você não tem permissão para consultar esta pessoa.')
+    expect(container.textContent).not.toContain('Carga não definida')
+  })
 })
