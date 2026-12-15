@@ -106,4 +106,25 @@ describe('carga efetiva corporativa', () => {
 
     await expect(service.getEffective('collaborator-1', '2026-11-03')).resolves.toBeNull()
   })
+
+  it('grava exceção fixa pela RPC autorizada, sem insert ou update direto na tabela', async () => {
+    const fake = createFakeSupabase()
+    fake.rpcs.set('banco1_save_workload_exception', (args, tables) => {
+      const row = {
+        id: 'exception-1', profile_id: args.p_profile_id, daily_minutes_target: 360,
+        monday_minutes_target: args.p_monday_minutes, tuesday_minutes_target: args.p_tuesday_minutes,
+        wednesday_minutes_target: args.p_wednesday_minutes, thursday_minutes_target: args.p_thursday_minutes,
+        friday_minutes_target: args.p_friday_minutes, valid_from: args.p_valid_from, valid_to: null,
+        created_at: '2026-12-14T10:00:00Z',
+      }
+      tables.set('workloads', [row])
+      return { data: 'exception-1', error: null }
+    })
+    const service = new SupabaseWorkloadService(() => fake.client)
+    await expect(service.saveVersion('collaborator-1', {
+      effectiveFrom: '2026-12-15', weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 },
+    })).resolves.toMatchObject({ id: 'exception-1', collaboratorId: 'collaborator-1', effectiveFrom: '2026-12-15' })
+    expect(fake.calls.find((call) => call.rpc === 'banco1_save_workload_exception')).toBeDefined()
+    expect(fake.calls.filter((call) => call.table && call.op !== 'select')).toHaveLength(0)
+  })
 })

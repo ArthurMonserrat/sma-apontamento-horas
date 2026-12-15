@@ -15,6 +15,7 @@ type MonthlyCalendarProps = {
   managerDayLabels?: Record<string, string>
   managerEntryDates?: string[]
   onOpenManagerDay?: (date: string) => void
+  omitNoWorkloadLegend?: boolean
 }
 
 const weekdayLabels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
@@ -25,7 +26,7 @@ function monthLabel(monthKey: string) {
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
-export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, onSelectDate, onOpenDate, managerDayLabels, managerEntryDates, onOpenManagerDay }: MonthlyCalendarProps) {
+export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, onSelectDate, onOpenDate, managerDayLabels, managerEntryDates, onOpenManagerDay, omitNoWorkloadLegend = false }: MonthlyCalendarProps) {
   const summaries = new Map(days.map((day) => [day.date, day]))
   const gridCells = getMonthGridCells(monthKey)
 
@@ -82,7 +83,7 @@ export function MonthlyCalendar({ monthKey, selectedDate, days, onMonthChange, o
           return <div key={cell.key} data-calendar-day={date}>{dayButton}</div>
         })}
       </div>
-      <div className="mt-5"><CalendarLegend /></div>
+      <div className="mt-5"><CalendarLegend omitNoWorkload={omitNoWorkloadLegend} /></div>
       <p role="note" className="mt-3 rounded-lg ui-surface-subtle px-3 py-2 text-xs leading-5 ui-text-muted">Calendário corporativo: os feriados nacionais, estaduais e municipais ainda não estão integrados a uma fonte oficial.</p>
     </section>
   )
