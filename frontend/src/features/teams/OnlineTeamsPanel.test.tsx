@@ -87,12 +87,14 @@ describe('OnlineTeamsPanel', () => {
     await act(async () => { button('Nova supervisão').click() })
     await act(async () => { setValue(container.querySelector('input[type="text"]')!, 'S12 - RENATO') })
     await act(async () => { setValue(container.querySelector('select[aria-label="Supervisor"]')!, 'renato') })
-    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Departamento da supervisão"]')?.value).toBe('d-projetos')
+    expect(container.querySelector<HTMLSelectElement>('select[aria-label="Departamento da supervisão"]')?.value).toBe('')
+    await act(async () => { setValue(container.querySelector('select[aria-label="Departamento da supervisão"]')!, 'd-projetos') })
     const boxes = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).filter((box) => !box.getAttribute('aria-label')?.startsWith('Supervisor adicional'))
-    expect(boxes).toHaveLength(2)
+    expect(boxes).toHaveLength(4)
+    expect(container.textContent).toContain('supervisor · hugo@x')
     await act(async () => { boxes.forEach((box) => box.click()) })
     await act(async () => { button('Salvar').click() })
-    expect(service.saveTeam).toHaveBeenCalledWith({ name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: [], memberIds: ['hamilton'], departmentId: 'd-projetos', pendingPreregistrationIds: ['pre-patricia'] })
+    expect(service.saveTeam).toHaveBeenCalledWith({ name: 'S12 - RENATO', supervisorId: 'renato', coSupervisorIds: [], memberIds: ['hamilton', 'hugo'], departmentId: 'd-projetos', pendingPreregistrationIds: ['pre-patricia', 'pre-supervisor'] })
     expect(container.textContent).toContain('Supervisão criada.')
     expect(container.textContent).toContain('Supervisor: Renato Resende')
     expect(container.textContent).toContain('2 colaboradores')
@@ -160,11 +162,41 @@ describe('OnlineTeamsPanel', () => {
     await act(async () => { setValue(container.querySelector('select[aria-label="Departamento da supervisão"]')!, 'd-projetos') })
     await act(async () => { setValue(container.querySelector('select:not([aria-label="Departamento da supervisão"])')!, 'renato') })
     const memberNames = () => Array.from(container.querySelectorAll('input[type="checkbox"]:not([aria-label])')).map((box) => box.closest('label')?.textContent ?? '')
-    expect(memberNames().some((name) => name.includes('Hugo Barbosa'))).toBe(false)
+    expect(memberNames().some((name) => name.includes('Hugo Barbosa'))).toBe(true)
     await act(async () => { (container.querySelector('input[aria-label="Supervisor adicional: Hugo Barbosa"]') as HTMLInputElement).click() })
     expect(memberNames().some((name) => name.includes('Hugo Barbosa'))).toBe(false)
     await act(async () => { button('Salvar').click() })
     expect(service.saveTeam).toHaveBeenCalledWith(expect.objectContaining({ name: 'Estudos', supervisorId: 'renato', coSupervisorIds: ['hugo'], memberIds: [], departmentId: 'd-projetos' }))
+  })
+
+  it('permite supervisor como membro de outra equipe, identifica seu papel e mantém departamentos independentes', async () => {
+    service.listDepartmentsForTeams = vi.fn(async () => [
+      { id: 'd-projetos', name: 'Projetos' },
+      { id: 'd-campo', name: 'Campo' },
+    ])
+    const campoSupervisor: PendingPreregisteredPerson = { ...pendingSupervisor, id: 'pre-campo-supervisor', name: 'Supervisor de Campo', departmentIds: ['d-campo'] }
+    const projetoSupervisor = { ...renato, departmentIds: ['d-projetos'] }
+    service.listPeopleForTeams = vi.fn(async () => [projetoSupervisor, hugo, hamilton])
+    service.listPendingPreregisteredPeopleForTeams = vi.fn(async () => [pendingPatricia, pendingSupervisor, campoSupervisor])
+
+    await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
+    await act(async () => { button('Nova supervisão').click() })
+    await act(async () => { setValue(container.querySelector('input[type="text"]')!, 'Equipe Campo') })
+    await act(async () => { setValue(container.querySelector('select[aria-label="Supervisor"]')!, 'prereg:pre-supervisor') })
+    const department = container.querySelector<HTMLSelectElement>('select[aria-label="Departamento da supervisão"]')!
+    expect([...department.options].some((option) => option.value === 'd-campo')).toBe(true)
+    await act(async () => { setValue(department, 'd-campo') })
+
+    const memberOption = [...container.querySelectorAll<HTMLLabelElement>('fieldset label')]
+      .find((label) => label.closest('fieldset')?.querySelector('legend')?.textContent?.startsWith('Colaboradores') && label.textContent?.includes('Supervisor de Campo'))
+    expect(memberOption?.textContent).toContain('supervisor')
+    await act(async () => { (memberOption!.querySelector('input') as HTMLInputElement).click() })
+    await act(async () => { button('Salvar').click() })
+    expect(service.saveTeam).toHaveBeenCalledWith(expect.objectContaining({
+      supervisorId: 'prereg:pre-supervisor',
+      departmentId: 'd-campo',
+      pendingPreregistrationIds: ['pre-campo-supervisor'],
+    }))
   })
 
   it('mostra a equipe atual quando a pessoa será movida dentro do mesmo departamento', async () => {
@@ -172,6 +204,7 @@ describe('OnlineTeamsPanel', () => {
     await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
     await act(async () => { button('Nova supervisão').click() })
     await act(async () => { setValue(container.querySelector('select[aria-label="Supervisor"]')!, 'renato') })
+    await act(async () => { setValue(container.querySelector('select[aria-label="Departamento da supervisão"]')!, 'd-projetos') })
     expect(container.textContent).toContain('Hoje em Antiga')
     const hamiltonLabel = [...container.querySelectorAll('label')].find((label) => label.textContent?.includes('Hamilton Junior') && label.querySelector('input[type="checkbox"]'))!
     await act(async () => { (hamiltonLabel.querySelector('input') as HTMLInputElement).click() })
@@ -212,7 +245,7 @@ describe('OnlineTeamsPanel', () => {
     await act(async () => { setValue(container.querySelector('select[aria-label="Departamento da supervisão"]')!, 'd-projetos') })
     expect(container.textContent).toContain('Vinícius Simões Passos')
     expect(container.textContent).toContain('aguardando primeiro acesso')
-    expect(container.textContent).toContain('Colaboradores (2)')
+    expect(container.textContent).toContain('Colaboradores (5)')
     const search = container.querySelector('input[placeholder="Buscar colaboradores"]') as HTMLInputElement
     await act(async () => { setValue(search, 'Hugo') })
     expect(container.textContent).toContain('Hugo Barbosa')
@@ -220,13 +253,19 @@ describe('OnlineTeamsPanel', () => {
     expect(checkboxLabels.some((label) => label.textContent?.includes('Hamilton Junior'))).toBe(false)
   })
 
-  it('preenche departamento único do supervisor e limita as opções ao departamento dele', async () => {
+  it('permite escolher departamento diferente do supervisor', async () => {
+    service.listDepartmentsForTeams = vi.fn(async () => [
+      { id: 'd-projetos', name: 'Projetos' },
+      { id: 'd-campo', name: 'Campo' },
+    ])
     await act(async () => { root.render(<OnlineTeamsPanel service={service} />) })
     await act(async () => { button('Nova supervisão').click() })
     await act(async () => { setValue(container.querySelector('select[aria-label="Supervisor"]')!, 'renato') })
     const departmentSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Departamento da supervisão"]')!
-    expect(departmentSelect.value).toBe('d-projetos')
-    expect(Array.from(departmentSelect.options).map((option) => option.value)).toEqual(['', 'd-projetos'])
+    expect(departmentSelect.value).toBe('')
+    expect(Array.from(departmentSelect.options).map((option) => option.value)).toEqual(['', 'd-projetos', 'd-campo'])
+    await act(async () => { setValue(departmentSelect, 'd-campo') })
+    expect(departmentSelect.value).toBe('d-campo')
   })
 
   it('envia supervisor pré-cadastrado e colaborador pendente no mesmo salvamento', async () => {
