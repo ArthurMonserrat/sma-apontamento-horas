@@ -103,7 +103,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     setError(null)
     setPersonSearch('')
     setSupervisorSearch('')
-    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorPreregistrationId ? `prereg:${team.supervisorPreregistrationId}` : team.supervisorId ?? '', coSupervisorIds: [...team.coSupervisorIds, ...(team.coSupervisorPreregistrationIds ?? []).map((id) => `prereg:${id}`)], memberIds: team.members.map((member) => member.id), departmentId: team.departmentId ?? '', pendingPreregistrationIds: pendingPeople.filter((person) => person.requestedRole === 'colaborador' && (person.teamIds?.includes(team.id) || person.teamId === team.id)).map((person) => person.id) })
+    setForm({ id: team.id, name: team.name, supervisorId: team.supervisorPreregistrationId ? `prereg:${team.supervisorPreregistrationId}` : team.supervisorId ?? '', coSupervisorIds: [...team.coSupervisorIds, ...(team.coSupervisorPreregistrationIds ?? []).map((id) => `prereg:${id}`)], memberIds: team.members.map((member) => member.id), departmentId: team.departmentId ?? '', pendingPreregistrationIds: pendingPeople.filter((person) => (person.requestedRole === 'colaborador' || person.requestedRole === 'supervisor') && person.id !== team.supervisorPreregistrationId && !(team.coSupervisorPreregistrationIds ?? []).includes(person.id) && (person.teamIds?.includes(team.id) || person.teamId === team.id)).map((person) => person.id) })
   }
 
   function toggleCoSupervisor(personId: string) {
@@ -133,7 +133,8 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
     setForm((current) => current && ({
       ...current,
       supervisorId,
-      departmentId: departmentIds.length === 1 ? departmentIds[0] : departmentIds.includes(current.departmentId) ? current.departmentId : '',
+      // A função de supervisor é independente do departamento da equipe.
+      departmentId: current.departmentId,
       coSupervisorIds: current.coSupervisorIds.filter((id) => id !== supervisorId),
       memberIds: current.memberIds.filter((id) => id !== supervisorId),
       pendingPreregistrationIds: current.pendingPreregistrationIds.filter((id) => `prereg:${id}` !== supervisorId),
@@ -214,16 +215,13 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
         ...pendingPeople.filter((person) => person.requestedRole === 'supervisor' || person.requestedRole === 'diretor').map((person) => ({ key: `prereg:${person.id}`, name: person.name, email: person.email, role: roleLabel[person.requestedRole], pending: true, departmentIds: person.departmentIds })),
       ].filter((candidate) => `${candidate.name} ${candidate.email}`.toLocaleLowerCase('pt-BR').includes(supervisorSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
-  const selectedSupervisorDepartments = supervisor?.departmentIds ?? pendingSupervisor?.departmentIds ?? []
-  const eligibleDepartments = form && selectedSupervisorDepartments.length > 0
-    ? departments.filter((department) => selectedSupervisorDepartments.includes(department.id))
-    : departments
+  const eligibleDepartments = departments
   const selectedDepartmentPeople = form?.departmentId ? sortedPeople.filter((person) => person.departmentIds?.includes(form.departmentId)) : []
   const candidates = form
-    ? selectedDepartmentPeople.filter((person) => person.role === 'colaborador' && person.id !== form.supervisorId && !form.coSupervisorIds.includes(person.id)).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
+    ? selectedDepartmentPeople.filter((person) => (person.role === 'colaborador' || person.role === 'supervisor') && person.id !== form.supervisorId && !form.coSupervisorIds.includes(person.id)).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
   const pendingCandidates = form?.departmentId
-    ? pendingPeople.filter((person) => person.requestedRole === 'colaborador' && person.departmentIds.includes(form.departmentId) && (!(person.teamIds ?? (person.teamId ? [person.teamId] : [])).length || (person.teamIds ?? [person.teamId]).includes(form.id ?? ''))).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
+    ? pendingPeople.filter((person) => (person.requestedRole === 'colaborador' || person.requestedRole === 'supervisor') && person.departmentIds.includes(form.departmentId) && `prereg:${person.id}` !== form.supervisorId && !form.coSupervisorIds.includes(`prereg:${person.id}`) && (!(person.teamIds ?? (person.teamId ? [person.teamId] : [])).length || (person.teamIds ?? [person.teamId]).includes(form.id ?? ''))).filter((person) => `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(personSearch.trim().toLocaleLowerCase('pt-BR')))
     : []
   const coSupervisorCandidates = form
     ? supervisorCandidates.filter((person) => person.key !== form.supervisorId)
@@ -297,7 +295,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
           <label className="mt-4 block max-w-xl text-xs font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
             Departamento da supervisão <span className="normal-case">(obrigatório)</span>
             <select aria-label="Departamento da supervisão" required value={form.departmentId} onChange={(event) => setForm({ ...form, departmentId: event.target.value, pendingPreregistrationIds: [], memberIds: [] })} className={inputClassName}>
-              <option value="">{form.supervisorId && selectedSupervisorDepartments.length > 1 ? 'Escolha um departamento do supervisor' : 'Escolha o departamento'}</option>
+              <option value="">Escolha o departamento</option>
               {eligibleDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </label>
@@ -340,7 +338,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
                       <input type="checkbox" checked={checked} onChange={() => toggleMember(person.id)} className="mt-1 accent-[var(--color-primary)]" />
                       <span>
                         <span className="block font-bold text-[var(--color-text)]">{person.name}</span>
-                        <span className="block text-xs text-[var(--color-text-muted)]">{person.jobTitle ? `${person.jobTitle} · ` : ''}{person.email}</span>
+                        <span className="block text-xs text-[var(--color-text-muted)]">{person.role === 'supervisor' ? 'supervisor · ' : ''}{person.jobTitle ? `${person.jobTitle} · ` : ''}{person.email}</span>
                         {currentTeam && <span className="block text-xs font-semibold text-[var(--color-text-muted)]">Hoje em {currentTeam.name}{checked ? ' — será movido' : ''}</span>}
                       </span>
                     </label>
@@ -354,7 +352,7 @@ export function OnlineTeamsPanel({ service = onlineTeamService, onExportTeam, is
                       <span>
                         <span className="block font-bold text-[var(--color-text)]">{person.name}</span>
                         <span className="block text-xs text-[var(--color-text-muted)]">{person.jobTitle ? `${person.jobTitle} · ` : ''}{person.email}</span>
-                        <span className="block text-xs font-semibold text-[var(--color-primary)]">aguardando primeiro acesso</span>
+                        <span className="block text-xs font-semibold text-[var(--color-primary)]">{person.requestedRole === 'supervisor' ? 'supervisor · ' : ''}aguardando primeiro acesso</span>
                       </span>
                     </label>
                   )
