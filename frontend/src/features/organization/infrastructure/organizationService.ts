@@ -8,6 +8,8 @@ export type OrganizationTeam = { id: string; name: string; supervisorId: string 
 export type PreregistrationDepartment = { departmentId: string; unit: string | null }
 export type Preregistration = { id: string; corporateEmail: string; fullName: string; jobTitle: string | null; departmentId: string | null; teamId: string | null; departments: PreregistrationDepartment[]; requestedRole: 'colaborador' | 'supervisor' | 'diretor'; status: string }
 export type CatalogActivity = { id: string; groupId: string; groupName: string; name: string; sortOrder: number; active: boolean; type: string }
+export type Banco1AccessRole = 'colaborador' | 'supervisor' | 'diretor'
+export type PersonAccessPreview = { previousRole: Banco1AccessRole; newRole: Banco1AccessRole; teams: Array<{ id: string; name: string; assignment: string }> }
 
 export type OrganizationImport = {
   departments: Array<{ name: string; groupName: string; sourceRow: number }>
@@ -165,4 +167,18 @@ export async function saveActivity(client: SupabaseClient, activity: { id?: stri
 export async function applyPreregistrationToProfile(client: SupabaseClient, preregistrationId: string, profileId: string) {
   const { error } = await client.rpc('banco1_apply_preregistration_to_profile', { p_preregistration_id: preregistrationId, p_profile_id: profileId })
   if (error) throw corporateDataError(error, 'Não foi possível aplicar o pré-cadastro ao perfil existente.')
+}
+
+export async function previewPersonAccessChange(client: SupabaseClient, targetId: string, isPreregistration: boolean, newRole: Banco1AccessRole): Promise<PersonAccessPreview> {
+  const { data, error } = await client.rpc('banco1_preview_person_access_change', { p_target_id: targetId, p_is_preregistration: isPreregistration, p_new_role: newRole })
+  if (error) throw corporateDataError(error, 'Não foi possível verificar a alteração de acesso.')
+  const result = data as { previous_role?: Banco1AccessRole; new_role?: Banco1AccessRole; teams?: Array<{ id: string; name: string; assignment: string }> } | null
+  if (!result?.previous_role || !result.new_role) throw new Error('A resposta do banco para a alteração de acesso está incompleta.')
+  return { previousRole: result.previous_role, newRole: result.new_role, teams: result.teams ?? [] }
+}
+
+export async function updatePersonAccess(client: SupabaseClient, targetId: string, isPreregistration: boolean, newRole: Banco1AccessRole) {
+  const { data, error } = await client.rpc('banco1_update_person_access', { p_target_id: targetId, p_is_preregistration: isPreregistration, p_new_role: newRole })
+  if (error) throw corporateDataError(error, 'Não foi possível alterar o acesso.')
+  return data as { changed: boolean; previous_role: Banco1AccessRole; new_role: Banco1AccessRole; teams: Array<{ id: string; name: string; assignment: string }> }
 }

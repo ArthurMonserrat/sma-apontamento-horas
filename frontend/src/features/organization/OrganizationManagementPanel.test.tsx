@@ -6,11 +6,12 @@ import { OrganizationManagementPanel } from './OrganizationManagementPanel'
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), listOrganization: vi.fn(), listPeople: vi.fn(), listPending: vi.fn(), listTeams: vi.fn(),
-  listDepartments: vi.fn(), client: {} as { rpc: typeof vi.fn; from: () => unknown },
+  listDepartments: vi.fn(), previewAccess: vi.fn(), saveAccess: vi.fn(), corporateUserId: null as string | null, client: {} as { rpc: typeof vi.fn; from: () => unknown },
 }))
 
 vi.mock('../corporate/corporateData', () => ({
   getCorporateDataClient: () => mocks.client,
+  getCorporateUserId: () => mocks.corporateUserId,
   listCorporatePeople: (...args: unknown[]) => mocks.listPeople(...args),
   clearCorporatePeopleCache: vi.fn(),
 }))
@@ -21,6 +22,8 @@ vi.mock('../teams/infrastructure/onlineTeamService', () => ({ onlineTeamService:
 } }))
 vi.mock('./infrastructure/organizationService', () => ({
   listOrganization: (...args: unknown[]) => mocks.listOrganization(...args),
+  previewPersonAccessChange: (...args: unknown[]) => mocks.previewAccess(...args),
+  updatePersonAccess: (...args: unknown[]) => mocks.saveAccess(...args),
   saveActivity: vi.fn(), saveDepartment: vi.fn(),
 }))
 
@@ -34,6 +37,9 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container)
   mocks.client = { rpc: mocks.rpc, from: () => ({ select() { return this }, eq() { return this }, is() { return Promise.resolve({ data: [], error: null }) } }) }
   mocks.rpc.mockResolvedValue({ data: null, error: null })
+  mocks.corporateUserId = null
+  mocks.previewAccess.mockResolvedValue({ previousRole: 'colaborador', newRole: 'supervisor', teams: [] })
+  mocks.saveAccess.mockResolvedValue({ changed: true })
   mocks.listPeople.mockResolvedValue([activePerson])
   mocks.listPending.mockResolvedValue([pendingPerson])
   mocks.listTeams.mockResolvedValue([])
@@ -115,5 +121,47 @@ describe('OrganizationManagementPanel', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('banco1_set_preregistration_departments', {
       p_preregistration_id: 'pre-1', p_departments: [{ department_id: 'd-projects', unit: null }, { department_id: 'd-civil', unit: null }],
     })
+  })
+
+  it('confirma e atualiza o acesso de um pré-cadastro para o primeiro login', async () => {
+    await act(async () => { root.render(<OrganizationManagementPanel />) })
+    const pendingRow = [...container.querySelectorAll('tr')].find((row) => row.textContent?.includes('Pessoa Pré-cadastrada'))!
+    await act(async () => { [...pendingRow.querySelectorAll('button')].find((button) => button.textContent === 'Alterar acesso')!.click() })
+    expect(container.textContent).toContain('aplicado no primeiro login')
+    const role = container.querySelector<HTMLSelectElement>('select[aria-label="Novo acesso"]')!
+    await act(async () => { setValue(role, 'supervisor') })
+    await act(async () => { ([...container.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === 'Continuar') as HTMLButtonElement).click() })
+    expect(mocks.previewAccess).toHaveBeenCalledWith(mocks.client, 'pre-1', true, 'supervisor')
+    expect(mocks.saveAccess).not.toHaveBeenCalled()
+    await act(async () => { ([...container.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === 'Confirmar alteração') as HTMLButtonElement).click() })
+    expect(mocks.saveAccess).toHaveBeenCalledWith(mocks.client, 'pre-1', true, 'supervisor')
+  })
+
+  it('avisa as equipes do supervisor antes de confirmar e mantém a confirmação explícita', async () => {
+    mocks.listPeople.mockResolvedValueOnce([{ ...activePerson, role: 'supervisor' }])
+    mocks.previewAccess.mockResolvedValueOnce({ previousRole: 'supervisor', newRole: 'colaborador', teams: [{ id: 'team-s6', name: 'S6- Vinicius', assignment: 'SUPERVISOR' }] })
+    await act(async () => { root.render(<OrganizationManagementPanel />) })
+    const activeRow = [...container.querySelectorAll('tr')].find((row) => row.textContent?.includes('Arthur Monserrat'))!
+    await act(async () => { [...activeRow.querySelectorAll('button')].find((button) => button.textContent === 'Alterar acesso')!.click() })
+    await act(async () => { setValue(container.querySelector<HTMLSelectElement>('select[aria-label="Novo acesso"]')!, 'colaborador') })
+    await act(async () => { ([...container.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === 'Continuar') as HTMLButtonElement).click() })
+    expect(container.textContent).toContain('S6- Vinicius')
+    expect(container.textContent).toContain('Nenhum vínculo será removido automaticamente')
+    expect(mocks.saveAccess).not.toHaveBeenCalled()
+    await act(async () => { ([...container.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === 'Confirmar alteração') as HTMLButtonElement).click() })
+    expect(mocks.saveAccess).toHaveBeenCalledWith(mocks.client, 'profile-1', false, 'colaborador')
+  })
+
+  it('impede a diretoria de selecionar a remoção do próprio acesso', async () => {
+    mocks.corporateUserId = 'director-1'
+    mocks.listPeople.mockResolvedValueOnce([{ ...activePerson, id: 'director-1', role: 'diretor' }])
+    await act(async () => { root.render(<OrganizationManagementPanel />) })
+    const row = [...container.querySelectorAll('tr')].find((item) => item.textContent?.includes('Arthur Monserrat'))!
+    await act(async () => { [...row.querySelectorAll('button')].find((button) => button.textContent === 'Alterar acesso')!.click() })
+    const role = container.querySelector<HTMLSelectElement>('select[aria-label="Novo acesso"]')!
+    expect([...role.options].filter((option) => option.disabled).map((option) => option.value)).toEqual(['colaborador', 'supervisor'])
+    const continueButton = [...container.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === 'Continuar') as HTMLButtonElement
+    expect(continueButton.disabled).toBe(true)
+    expect(container.textContent).toContain('Você não pode remover seu próprio acesso de diretoria.')
   })
 })
