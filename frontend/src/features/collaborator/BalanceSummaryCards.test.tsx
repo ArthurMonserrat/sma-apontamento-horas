@@ -27,4 +27,18 @@ describe('cards de saldo real do colaborador', () => {
     expect(markup).not.toContain('Projeção futura')
     expect(markup).toContain('Datas futuras não são consideradas no saldo real.')
   })
+
+  it('explica que o saldo começa no primeiro apontamento válido', () => {
+    const markup = renderToStaticMarkup(
+      <BalanceSummaryCards
+        todaySummary={{ ...todaySummary, workloadDefined: true }}
+        filteredSummary={{ ...periodSummary, hasWorkload: true, firstEffectiveDate: null }}
+        totalSummary={{ ...periodSummary, hasWorkload: true, firstEffectiveDate: null }}
+        periodLabel="Saldo do mês"
+      />,
+    )
+
+    expect(markup.match(/Saldo começa no primeiro apontamento/g)).toHaveLength(3)
+    expect(markup).not.toContain('Carga horária ainda não definida')
+  })
 })

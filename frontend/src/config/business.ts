@@ -51,5 +51,6 @@ export function getJobTitleLabel(jobTitle: string | null | undefined) {
 export const WORKLOAD_WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] as const
 export const WORKLOAD_DEFAULT_WEEKEND_MINUTES = { saturday: 0, sunday: 0 } as const
 export const NO_WORKLOAD_MESSAGE = 'Carga horária ainda não definida pelo supervisor'
+export const NO_BALANCE_START_MESSAGE = 'Saldo começa no primeiro apontamento'
 
 export const MAX_DETAILS_LENGTH = 1500

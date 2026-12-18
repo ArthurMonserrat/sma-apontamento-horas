@@ -126,6 +126,7 @@ export function ColaboradorPage() {
               onMonthChange={(nextMonth) => setSearchParams({ date: `${nextMonth}-01` })}
               onSelectDate={(date) => setSearchParams(hasCustomRange ? { date, start: customStart!, end: customEnd! } : { date })}
               onOpenDate={openDateWorkflow}
+              omitNoWorkloadLegend={corporate}
             />
             <DayDetails summary={dashboard.data.selectedSummary} events={dashboard.data.selectedEvents} approval={dashboard.data.selectedApproval} />
             <DailyEntryList entries={dashboard.data.selectedEntries} />

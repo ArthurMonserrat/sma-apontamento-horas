@@ -5,12 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ManagerCalendar } from './ManagerCalendar'
 import { getCorporateToday } from '../../shared/lib/date'
 
-const { balanceDaysList, balanceSummaryGet } = vi.hoisted(() => ({ balanceDaysList: vi.fn(), balanceSummaryGet: vi.fn() }))
+const { balanceDaysList, balanceSummaryGet, balanceDaysListForCollaborators, pendingPeopleList, pendingDaysList, isCorporateActive } = vi.hoisted(() => ({ balanceDaysList: vi.fn(), balanceSummaryGet: vi.fn(), balanceDaysListForCollaborators: vi.fn(), pendingPeopleList: vi.fn(), pendingDaysList: vi.fn(), isCorporateActive: vi.fn() }))
 vi.mock('../collaborator/infrastructure/balanceDaysService', () => ({
-  balanceDaysService: { list: (...args: unknown[]) => balanceDaysList(...args), listForCollaborators: vi.fn().mockResolvedValue([]) },
+  balanceDaysService: { list: (...args: unknown[]) => balanceDaysList(...args), listForCollaborators: (...args: unknown[]) => balanceDaysListForCollaborators(...args) },
   toDailySummary: (day: Record<string, unknown>) => ({ date: day.date, expectedMinutes: day.expectedMinutes, workedMinutes: day.workedMinutes, regularMinutes: day.regularMinutes, extraMinutes: day.extraMinutes, missingMinutes: day.missingMinutes, balanceMinutes: day.balanceMinutes, visualState: 'COMPLETE', workloadDefined: true, baseExpectedMinutes: day.expectedMinutes, justifiedMinutes: 0, isFuture: false, hasIntegralEventConflict: false }),
 }))
 vi.mock('../collaborator/infrastructure/balanceSummaryService', () => ({ balanceSummaryService: { get: (...args: unknown[]) => balanceSummaryGet(...args) } }))
+vi.mock('../corporate/corporateData', () => ({
+  isCorporateDataActive: () => isCorporateActive(),
+  getCorporateDataClient: () => null,
+  listCorporatePeople: async () => [],
+  clearCorporatePeopleCache: () => undefined,
+  corporateDataError: (_error: unknown, fallback: string) => new Error(fallback),
+}))
+vi.mock('./infrastructure/calendarPreregisteredService', () => ({
+  PREREGISTERED_CALENDAR_ID_PREFIX: 'prereg:',
+  calendarPreregisteredService: { list: (...args: unknown[]) => pendingPeopleList(...args), listDays: (...args: unknown[]) => pendingDaysList(...args) },
+}))
 
 let root: Root
 let container: HTMLDivElement
@@ -21,7 +32,11 @@ beforeEach(() => {
   document.body.appendChild(container)
   root = createRoot(container)
   balanceDaysList.mockResolvedValue([])
+  balanceDaysListForCollaborators.mockResolvedValue([])
   balanceSummaryGet.mockResolvedValue({ hasWorkload: true, firstEffectiveDate: '2026-01-01', expectedMinutes: 6000, workedMinutes: 6100, regularMinutes: 6000, extraMinutes: 100, missingMinutes: 0, balanceMinutes: 100, pendingDays: 2 })
+  pendingPeopleList.mockResolvedValue([])
+  pendingDaysList.mockResolvedValue([])
+  isCorporateActive.mockReturnValue(false)
 })
 
 afterEach(() => {
@@ -103,5 +118,56 @@ describe('ManagerCalendar (diretoria)', () => {
     })
     expect(container.textContent).toContain('Você não tem permissão para consultar esta pessoa.')
     expect(container.textContent).not.toContain('Carga não definida')
+  })
+
+  it('inclui só pessoas com acesso de colaborador nas opções e nos totais', async () => {
+    await act(async () => {
+      root.render(<ManagerCalendar
+        role="DIRECTOR_ADMIN"
+        entries={[]}
+        collaborators={[
+          { id: 'collaborator', name: 'Colaborador', role: 'colaborador' },
+          { id: 'supervisor', name: 'Supervisor', role: 'supervisor' },
+          { id: 'director', name: 'Diretoria', role: 'diretor' },
+        ]}
+      />)
+    })
+    expect(optionsOf(container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!)).toEqual(['Todos', 'Colaborador'])
+    expect(balanceDaysListForCollaborators).toHaveBeenCalledWith(['collaborator'], '2026-12-01', '2026-12-31')
+  })
+
+  it.each(['DIRECTOR_ADMIN', 'SUPERVISOR'] as const)('%s mostra 00:00/06:00 neutro antes do saldo e não soma falta', async (role) => {
+    isCorporateActive.mockReturnValue(true)
+    balanceDaysListForCollaborators.mockResolvedValue([{
+      collaboratorId: 'intern',
+      day: {
+        date: '2026-12-01', workloadDefined: true, workloadSource: 'JOB_TITLE', jobTitle: 'Estagiário', effectiveFrom: '2026-10-01',
+        expectedMinutes: 360, workedMinutes: 0, regularMinutes: 0, extraMinutes: 0, missingMinutes: 0,
+        balanceMinutes: 0, isFuture: false, isHoliday: false, absenceType: null, pending: false, balanceStarted: false,
+      },
+    }])
+    await act(async () => {
+      root.render(<ManagerCalendar role={role} entries={[]} collaborators={[{ id: 'intern', name: 'Estagiário', role: 'colaborador' }]} />)
+    })
+    const day = container.querySelector<HTMLButtonElement>('[data-calendar-day="2026-12-01"] button')!
+    expect(day.getAttribute('aria-label')).toContain('00:00 apontadas de 06:00 previstas')
+    expect(day.getAttribute('data-calendar-state')).toBe('PRE_BALANCE')
+    expect(day.getAttribute('aria-label')).toContain('0 pendente(s)')
+    expect(container.textContent).not.toContain('Carga não definida')
+  })
+
+  it('mostra pré-cadastrados como aguardando primeiro acesso e usa a RPC de calendário deles', async () => {
+    isCorporateActive.mockReturnValue(true)
+    pendingPeopleList.mockResolvedValue([{ id: 'prereg:pending-1', name: 'Maria Colaboradora', jobTitle: 'Estagiário', departmentIds: ['d1'], teamIds: ['t1'], isPreregistered: true }])
+    await act(async () => {
+      root.render(<ManagerCalendar role="DIRECTOR_ADMIN" entries={[]} collaborators={[]} />)
+    })
+    expect(optionsOf(container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!)).toContain('Maria Colaboradora (aguardando primeiro acesso)')
+    const collaboratorSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!
+    await act(async () => {
+      collaboratorSelect.value = 'prereg:pending-1'
+      collaboratorSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(pendingDaysList).toHaveBeenCalledWith(['prereg:pending-1'], '2026-12-01', '2026-12-31')
   })
 })

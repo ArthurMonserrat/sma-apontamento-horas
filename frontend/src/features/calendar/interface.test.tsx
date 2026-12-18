@@ -22,13 +22,14 @@ const approval: DayApproval = {
 }
 
 const states: DailySummary['visualState'][] = [
-  'NO_SCHEDULE', 'NO_WORKLOAD', 'NO_ENTRY', 'INCOMPLETE', 'COMPLETE', 'EXCEEDED',
+  'NO_SCHEDULE', 'NO_WORKLOAD', 'PRE_BALANCE', 'NO_ENTRY', 'INCOMPLETE', 'COMPLETE', 'EXCEEDED',
   'VACATION', 'MEDICAL_LEAVE', 'HOLIDAY',
 ]
 
 const expectedPresentation = {
   NO_SCHEDULE: { label: 'Sem jornada prevista', marker: '○', tone: 'no-schedule' },
   NO_WORKLOAD: { label: 'Carga não definida', marker: '—', tone: 'no-schedule' },
+  PRE_BALANCE: { label: 'Antes do início do saldo', marker: '·', tone: 'no-schedule' },
   NO_ENTRY: { label: 'Sem apontamento', marker: '!', tone: 'no-entry' },
   INCOMPLETE: { label: 'Jornada incompleta', marker: '◷', tone: 'incomplete' },
   COMPLETE: { label: 'Jornada atingida', marker: '✓', tone: 'complete' },

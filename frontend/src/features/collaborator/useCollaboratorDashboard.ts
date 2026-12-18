@@ -304,6 +304,7 @@ function aggregateToPeriodSummary(aggregate: BalanceAggregate, startDate: string
     hasFutureDates: endDate > today,
     days,
     hasWorkload: aggregate.hasWorkload,
+    firstEffectiveDate: aggregate.firstEffectiveDate,
     pendingDays: aggregate.pendingDays,
   }
 }
