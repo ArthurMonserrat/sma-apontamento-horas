@@ -115,7 +115,7 @@ export class SupabaseSupervisorService implements SupervisorService {
   async listCollaborators() {
     const userId = this.getUserId()
     const people = await this.listPeople()
-    return people.filter((person) => person.id !== userId).map((person) => ({ id: person.id, name: person.name, jobTitle: person.jobTitle }))
+    return people.filter((person) => person.id !== userId && person.role === 'colaborador').map((person) => ({ id: person.id, name: person.name, jobTitle: person.jobTitle }))
   }
 
   async approve(entryId: string, _supervisorId: string) {

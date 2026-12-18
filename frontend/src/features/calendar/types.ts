@@ -32,6 +32,7 @@ export interface Holiday {
 export type CalendarVisualState =
   | 'NO_SCHEDULE'
   | 'NO_WORKLOAD'
+  | 'PRE_BALANCE'
   | 'NO_ENTRY'
   | 'INCOMPLETE'
   | 'COMPLETE'
@@ -54,6 +55,7 @@ export interface DailySummary {
   hasIntegralEventConflict: boolean
   visualState: CalendarVisualState
   workloadDefined?: boolean
+  balanceStarted?: boolean
 }
 
 export interface PeriodSummary {
@@ -69,5 +71,6 @@ export interface PeriodSummary {
   hasFutureDates: boolean
   days: DailySummary[]
   hasWorkload?: boolean
+  firstEffectiveDate?: string | null
   pendingDays?: number
 }

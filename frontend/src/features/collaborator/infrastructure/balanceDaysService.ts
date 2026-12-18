@@ -19,6 +19,7 @@ export type BalanceDay = {
   isHoliday: boolean
   absenceType: string | null
   pending: boolean
+  balanceStarted: boolean
 }
 
 export type BalanceDayRow = {
@@ -37,6 +38,7 @@ export type BalanceDayRow = {
   is_holiday: boolean
   absence_type: string | null
   pending: boolean
+  balance_started?: boolean
 }
 
 export type CollaboratorBalanceDay = { collaboratorId: string; day: BalanceDay }
@@ -62,14 +64,16 @@ export function toBalanceDay(row: BalanceDayRow): BalanceDay {
     isHoliday: Boolean(row.is_holiday),
     absenceType: row.absence_type,
     pending: Boolean(row.pending),
+    balanceStarted: Boolean(row.balance_started),
   }
 }
 
 function visualState(day: BalanceDay): CalendarVisualState {
   if (day.isHoliday) return 'HOLIDAY'
   if (day.absenceType) return /atestado|m[eé]dico|afastamento/i.test(day.absenceType) ? 'MEDICAL_LEAVE' : 'VACATION'
-  if (!day.workloadDefined) return 'NO_WORKLOAD'
   if (day.expectedMinutes === 0 && day.workedMinutes === 0) return 'NO_SCHEDULE'
+  if (!day.balanceStarted) return 'PRE_BALANCE'
+  if (!day.workloadDefined) return 'NO_WORKLOAD'
   if (day.workedMinutes === 0) return 'NO_ENTRY'
   if (day.workedMinutes < day.expectedMinutes) return 'INCOMPLETE'
   if (day.workedMinutes === day.expectedMinutes) return 'COMPLETE'
@@ -91,6 +95,7 @@ export function toDailySummary(day: BalanceDay): DailySummary {
     hasIntegralEventConflict: false,
     visualState: visualState(day),
     workloadDefined: day.workloadDefined,
+    balanceStarted: day.balanceStarted,
   }
 }
 

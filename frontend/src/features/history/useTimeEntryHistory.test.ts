@@ -43,6 +43,7 @@ describe('resumo corporativo do histórico', () => {
       isHoliday: false,
       absenceType: null,
       pending: false,
+      balanceStarted: true,
     }], '2026-11-01', '2026-11-30', '2026-11-30')
 
     expect(result).toMatchObject({

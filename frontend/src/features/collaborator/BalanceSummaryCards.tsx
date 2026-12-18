@@ -1,7 +1,7 @@
 import type { DailySummary, PeriodSummary } from '../calendar/types'
 import { formatMinutes, formatSignedMinutes } from '../time-entries/domain'
 import { SummaryCard } from './SummaryCard'
-import { NO_WORKLOAD_MESSAGE } from '../../config/business'
+import { NO_BALANCE_START_MESSAGE, NO_WORKLOAD_MESSAGE } from '../../config/business'
 
 type BalanceSummaryCardsProps = {
   todaySummary: DailySummary
@@ -11,6 +11,17 @@ type BalanceSummaryCardsProps = {
 }
 
 export function BalanceSummaryCards({ todaySummary, filteredSummary, totalSummary, periodLabel }: BalanceSummaryCardsProps) {
+  if (totalSummary.firstEffectiveDate === null) {
+    return (
+      <section className="tour-saldo" aria-label="Saldos reais do colaborador">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <SummaryCard label="Saldo de hoje" value="—" helper={NO_BALANCE_START_MESSAGE} />
+          <SummaryCard label={periodLabel} value="—" helper={NO_BALANCE_START_MESSAGE} />
+          <SummaryCard label="Saldo total acumulado" value="—" helper={NO_BALANCE_START_MESSAGE} />
+        </div>
+      </section>
+    )
+  }
   const workloadMissing = totalSummary.hasWorkload === false || (todaySummary.workloadDefined === false && filteredSummary.hasWorkload === false)
   if (workloadMissing) {
     return (
