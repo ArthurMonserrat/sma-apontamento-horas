@@ -51,17 +51,31 @@ export function SupervisorTeamManagementPanel({ refreshDashboard }: Props) {
     return candidates.filter((person) => !normalized || `${person.name} ${person.email}`.toLocaleLowerCase('pt-BR').includes(normalized))
   }, [candidates, query])
   const assignedCandidates = candidates.filter((person) => person.assignedTeamId === teamId)
+  const visibleSelectableIds = visibleCandidates
+    .filter((person) => person.assignedTeamId !== teamId && Boolean(activeTeam?.departmentId))
+    .map((person) => person.id)
+  const allVisibleSelected = visibleSelectableIds.length > 0 && visibleSelectableIds.every((id) => selectedIds.includes(id))
+  const selectedToAdd = candidates.filter((person) => selectedIds.includes(person.id) && person.assignedTeamId !== teamId)
 
   function toggleCandidate(id: string) {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   }
 
+  function toggleAllVisibleCandidates() {
+    setSelectedIds((current) => allVisibleSelected
+      ? current.filter((id) => !visibleSelectableIds.includes(id))
+      : Array.from(new Set([...current, ...visibleSelectableIds])))
+  }
+
   async function addSelected() {
     if (!teamId) return
-    const selected = candidates.filter((person) => selectedIds.includes(person.id) && person.assignedTeamId !== teamId)
+    const selected = selectedToAdd
     if (selected.length === 0) { setNotice('Selecione alguém que ainda não esteja nesta equipe.'); return }
     const moving = selected.filter((person) => person.assignedTeamId)
-    if (moving.length && !window.confirm(`${moving.map((person) => person.name).join(', ')} já está em outra equipe deste departamento. Confirma a transferência?`)) return
+    const confirmation = moving.length
+      ? `Adicionar ${selected.length} pessoa(s) à equipe? ${moving.length} já está(ão) em outra equipe deste departamento e será(ão) transferida(s).`
+      : `Adicionar ${selected.length} pessoa(s) à equipe?`
+    if (!window.confirm(confirmation)) return
     setSaving(true); setError(null); setNotice(null)
     try {
       for (const person of selected) await supervisorTeamManagementService.addMember(teamId, person, Boolean(person.assignedTeamId))
@@ -132,7 +146,12 @@ export function SupervisorTeamManagementPanel({ refreshDashboard }: Props) {
             <label className="mt-3 block text-sm font-bold ui-text">Buscar por nome ou e-mail
               <input value={query} onChange={(event) => setQuery(event.target.value)} className="mt-1 block w-full ui-field rounded-xl px-3 py-2 font-normal" />
             </label>
-            <p className="mt-2 text-xs ui-text-muted">{visibleCandidates.length} pessoas encontradas{activeTeam?.departmentId ? '' : ' · departamento necessário'}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs ui-text-muted">{visibleCandidates.length} pessoas encontradas{activeTeam?.departmentId ? '' : ' · departamento necessário'}</p>
+              <button type="button" onClick={toggleAllVisibleCandidates} disabled={saving || visibleSelectableIds.length === 0} className="rounded-lg border ui-border px-3 py-1.5 text-xs font-bold ui-text disabled:cursor-not-allowed disabled:opacity-50">
+                {allVisibleSelected ? 'Desmarcar todos' : 'Selecionar todos'}
+              </button>
+            </div>
             <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
               {visibleCandidates.map((person) => {
                 const current = person.assignedTeamId === teamId
@@ -148,7 +167,7 @@ export function SupervisorTeamManagementPanel({ refreshDashboard }: Props) {
               })}
               {visibleCandidates.length === 0 && <p className="p-3 text-sm ui-text-muted">Nenhuma pessoa encontrada.</p>}
             </div>
-            <button type="button" onClick={() => void addSelected()} disabled={saving || !activeTeam?.departmentId || selectedIds.length === 0} className="ui-button-primary mt-3">{saving ? 'Salvando…' : 'Adicionar selecionados'}</button>
+            <button type="button" onClick={() => void addSelected()} disabled={saving || !activeTeam?.departmentId || selectedToAdd.length === 0} className="ui-button-primary mt-3">{saving ? 'Salvando…' : `Adicionar selecionados (${selectedToAdd.length})`}</button>
           </section>
           <section className="rounded-xl border ui-border p-4" aria-labelledby="supervisor-preregister-title">
             <h3 id="supervisor-preregister-title" className="font-extrabold ui-heading">Novo profissional</h3>

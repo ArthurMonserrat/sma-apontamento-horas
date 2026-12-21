@@ -14,6 +14,7 @@ import type { ParsedRdoDay } from '../rdo/rdoParser'
 import { getCorporateDataClient } from '../corporate/corporateData'
 import { listProjectCatalog, type ProjectCatalogItem } from './infrastructure/projectCatalog'
 import { listMyActivityCatalog, type ActivityCatalogItem } from './infrastructure/activityCatalog'
+import { formatDurationInput } from './timeEntryTimeInput'
 
 export type TimeEntryFormValues = {
   startDate: string
@@ -26,8 +27,16 @@ export type TimeEntryFormValues = {
   endTime: string
   hours: string
   minutes: string
+  hoursPerDay: string
   details: string
   editReason: string
+}
+
+type TimeEntryTimeOverride = {
+  startTime: string
+  endTime: string
+  durationMinutes: number
+  error?: { field: 'startTime' | 'durationMinutes'; message: string }
 }
 
 const emptyValues = (entryDate: string): TimeEntryFormValues => ({
@@ -40,6 +49,7 @@ const emptyValues = (entryDate: string): TimeEntryFormValues => ({
   endTime: '',
   hours: '8',
   minutes: '0',
+  hoursPerDay: '8',
   details: '',
   funcaoContrato: '',
   editReason: '',
@@ -57,6 +67,7 @@ function valuesFromEntry(entry: TimeEntry): TimeEntryFormValues {
     endTime: entry.endTime ?? '',
     hours: String(Math.floor(entry.durationMinutes / 60)),
     minutes: String(entry.durationMinutes % 60),
+    hoursPerDay: formatDurationInput(entry.durationMinutes),
     details: entry.details,
     editReason: '',
   }
@@ -166,6 +177,9 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
         funcaoContrato: lastEntry.funcaoContrato ?? '',
         startTime: lastEntry.startTime ?? '',
         endTime: lastEntry.endTime ?? '',
+        hours: String(Math.floor(lastEntry.durationMinutes / 60)),
+        minutes: String(lastEntry.durationMinutes % 60),
+        hoursPerDay: formatDurationInput(lastEntry.durationMinutes),
       }))
       setErrors({})
       setReuseLastEntryMessage('Dados do último apontamento aplicados. Data e detalhamento foram mantidos para revisão.')
@@ -178,7 +192,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     }
   }
 
-  const submit = async (importedRdoDays: ParsedRdoDay[] = []) => {
+  const submit = async (importedRdoDays: ParsedRdoDay[] = [], timeOverride?: TimeEntryTimeOverride) => {
     if (!collaboratorId || isSubmitting) return false
     setSubmitError(null)
     setSuccessMessage(null)
@@ -186,7 +200,9 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     const firstImportedRdoDay = importedRdoDays[0]
     const durationHours = Number(values.hours || 0)
     const durationRemainderMinutes = Number(values.minutes || 0)
-    const rangeDurationMinutes = timeRangeToMinutes(values.startTime, values.endTime)
+    const startTime = timeOverride?.startTime ?? values.startTime
+    const endTime = timeOverride?.endTime ?? values.endTime
+    const rangeDurationMinutes = timeOverride ? timeOverride.durationMinutes : timeRangeToMinutes(startTime, endTime)
     const projectNumber = values.contractorNumber.trim() || firstImportedRdoDay?.numeroObra?.trim() || ''
     if (projectCodes && (projectLoadError || !projectCodes.includes(projectNumber))) {
       setSubmitError(projectLoadError ?? 'Selecione um projeto disponível no catálogo sincronizado.')
@@ -206,8 +222,8 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       weekdaysOnly: effectiveWeekdaysOnly,
       contractorNumber: projectNumber,
       funcaoContrato: values.funcaoContrato,
-      startTime: values.startTime,
-      endTime: values.endTime,
+      startTime,
+      endTime,
       activityId: values.activityId,
       durationMinutes: rangeDurationMinutes ?? (hasImportedRdo && firstImportedRdoDay
         ? hoursAndMinutesToMinutes(firstImportedRdoDay.horas, firstImportedRdoDay.minutos)
@@ -240,11 +256,16 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       ? [{ id: data.activityId, name: data.activityId, active: true }]
       : demoActivities
     const validationErrors = validateTimeEntry(data, validationActivities, { today: getCorporateToday(), canMutateDate })
+    if (timeOverride?.error?.field === 'startTime') validationErrors.startTime = timeOverride.error.message
+    if (timeOverride?.error?.field === 'durationMinutes') {
+      validationErrors.durationMinutes = timeOverride.error.message
+      if (startTime.trim()) delete validationErrors.startTime
+    }
     if (dateBlock.blocked) validationErrors.entryDate = dateBlock.message
     if (periodDates.some((date) => date > getCorporateToday())) {
       validationErrors.entryDate = 'Não é permitido apontar horas em uma data futura.'
     }
-    if (!hasImportedRdo && !areValidDurationParts(durationHours, durationRemainderMinutes)) {
+    if (!hasImportedRdo && !timeOverride && !areValidDurationParts(durationHours, durationRemainderMinutes)) {
       validationErrors.durationMinutes = 'Informe horas inteiras entre 0 e 24 e minutos inteiros entre 0 e 59, com total máximo de 24 horas.'
     }
     if (mode === 'CREATE') {

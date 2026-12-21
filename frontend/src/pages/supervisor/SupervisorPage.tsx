@@ -380,6 +380,7 @@ export function SupervisorPage() {
   }
 
   async function handleExportToExcel() {
+    if (filteredEntries.length === 0 || !window.confirm(`Exportar ${filteredEntries.length} apontamento(s) filtrado(s) para Excel?`)) return
     const workbook = new ExcelJS.Workbook()
     workbook.creator = 'SM&A Apontamento de Horas'
     workbook.created = new Date()
@@ -461,11 +462,13 @@ export function SupervisorPage() {
   }
 
   async function handleBulkApprove() {
+    if (selectedEntries.length === 0 || !window.confirm(`Aprovar ${selectedEntries.length} apontamento(s) selecionado(s)?`)) return
     await dashboard.approveMany(selectedEntries.map((entry) => entry.id))
     setSelectedIds([])
   }
 
   async function handleBulkReject() {
+    if (selectedEntries.length === 0 || !window.confirm(`Rejeitar ${selectedEntries.length} apontamento(s) selecionado(s)?`)) return
     await dashboard.rejectMany(selectedEntries.map((entry) => entry.id), 'Rejeitado em lote pela supervisão.')
     setSelectedIds([])
   }
