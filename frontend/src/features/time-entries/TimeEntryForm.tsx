@@ -8,6 +8,15 @@ import { parseRdo, type ParsedRdoDay } from '../rdo/rdoParser'
 import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
 import { MAX_DETAILS_LENGTH } from '../../config/business'
+import { timeRangeToMinutes } from './domain'
+import {
+  calculateEndTimeFromDuration,
+  formatDurationInput,
+  getActiveTimeEntryInputMode,
+  readPreferredTimeEntryInputMode,
+  rememberTimeEntryInputMode,
+  type TimeEntryInputMode,
+} from './timeEntryTimeInput'
 
 export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const [searchParams] = useSearchParams()
@@ -22,6 +31,11 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
     entryId,
     duplicateId: entryId ? undefined : searchParams.get('duplicate') ?? undefined,
   })
+  const [preferredTimeInputMode, setPreferredTimeInputMode] = useState<TimeEntryInputMode>(readPreferredTimeEntryInputMode)
+  const timeInputMode = getActiveTimeEntryInputMode(controller.mode, preferredTimeInputMode, rdoDays.length > 0)
+  const durationCalculation = timeInputMode === 'HOURS_PER_DAY'
+    ? calculateEndTimeFromDuration(controller.values.startTime, controller.values.hoursPerDay)
+    : null
 
   useEffect(() => {
     if (Object.keys(controller.errors).length === 0 && !controller.editReasonError) return
@@ -30,7 +44,15 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const saved = await controller.submit(rdoDays)
+    const timeOverride = timeInputMode === 'HOURS_PER_DAY' && durationCalculation
+      ? {
+          startTime: controller.values.startTime,
+          endTime: durationCalculation.ok ? durationCalculation.endTime : '',
+          durationMinutes: durationCalculation.ok ? durationCalculation.durationMinutes : 0,
+          error: durationCalculation.ok ? undefined : { field: durationCalculation.field, message: durationCalculation.message },
+        }
+      : undefined
+    const saved = await controller.submit(rdoDays, timeOverride)
     if (saved) {
       setRdoDays([])
       setRdoMessage(null)
@@ -67,6 +89,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
       controller.setField('weekdaysOnly', false)
       controller.setField('hours', String(firstDay.horas))
       controller.setField('minutes', String(firstDay.minutos))
+      controller.setField('hoursPerDay', formatDurationInput(firstDay.horas * 60 + firstDay.minutos))
       controller.setField('details', firstDay.detalhamento)
       if (parsed.numeroObra) controller.setField('contractorNumber', parsed.numeroObra)
       setRdoStatus('success')
@@ -80,6 +103,18 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
   if (controller.isLoading) return <p aria-live="polite" className="text-sm font-semibold ui-text-muted">Carregando apontamento…</p>
 
   const submitLabel = controller.mode === 'EDIT' ? 'Salvar alterações' : controller.mode === 'DUPLICATE' ? 'Salvar duplicação' : 'Salvar apontamento'
+
+  function changeTimeInputMode(nextMode: TimeEntryInputMode) {
+    if (nextMode === 'HOURS_PER_DAY') {
+      const currentDuration = timeRangeToMinutes(controller.values.startTime, controller.values.endTime)
+      if (currentDuration !== null) controller.setField('hoursPerDay', formatDurationInput(currentDuration))
+    } else {
+      const calculated = calculateEndTimeFromDuration(controller.values.startTime, controller.values.hoursPerDay)
+      if (calculated.ok) controller.setField('endTime', calculated.endTime)
+    }
+    setPreferredTimeInputMode(nextMode)
+    rememberTimeEntryInputMode(nextMode)
+  }
 
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
@@ -120,18 +155,48 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
         </section>
       )}
 
+      {controller.mode === 'CREATE' && rdoDays.length === 0 && (
+        <fieldset className="rounded-xl border ui-border p-4" aria-label="Forma de informar o tempo">
+          <legend className="px-1 text-sm font-bold ui-text">Como deseja informar o tempo?</legend>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <label className="inline-flex items-center gap-2 text-sm font-semibold ui-text">
+              <input type="radio" name="time-input-mode" value="RANGE" checked={timeInputMode === 'RANGE'} onChange={() => changeTimeInputMode('RANGE')} />
+              Início e fim
+            </label>
+            <label className="inline-flex items-center gap-2 text-sm font-semibold ui-text">
+              <input type="radio" name="time-input-mode" value="HOURS_PER_DAY" checked={timeInputMode === 'HOURS_PER_DAY'} onChange={() => changeTimeInputMode('HOURS_PER_DAY')} />
+              Horas por dia
+            </label>
+          </div>
+        </fieldset>
+      )}
+
       <div>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="start-time" className="text-sm font-bold ui-text">Hora de início</label>
             <input id="start-time" name="startTime" type="time" required value={controller.values.startTime} onChange={(event) => controller.setField('startTime', event.target.value)} className={fieldClassName} aria-invalid={Boolean(controller.errors.startTime)} aria-describedby={controller.errors.startTime ? 'start-time-error' : undefined} />
           </div>
-          <div>
-            <label htmlFor="end-time" className="text-sm font-bold ui-text">Hora de fim</label>
-            <input id="end-time" name="endTime" type="time" required value={controller.values.endTime} onChange={(event) => controller.setField('endTime', event.target.value)} className={fieldClassName} aria-invalid={Boolean(controller.errors.startTime)} aria-describedby={controller.errors.startTime ? 'start-time-error' : undefined} />
-          </div>
+          {timeInputMode === 'RANGE' ? (
+            <div>
+              <label htmlFor="end-time" className="text-sm font-bold ui-text">Hora de fim</label>
+              <input id="end-time" name="endTime" type="time" required value={controller.values.endTime} onChange={(event) => controller.setField('endTime', event.target.value)} className={fieldClassName} aria-invalid={Boolean(controller.errors.startTime)} aria-describedby={controller.errors.startTime ? 'start-time-error' : undefined} />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="hours-per-day" className="text-sm font-bold ui-text">Horas por dia</label>
+              <input id="hours-per-day" name="hoursPerDay" type="text" inputMode="numeric" required value={controller.values.hoursPerDay} onChange={(event) => controller.setField('hoursPerDay', event.target.value)} className={fieldClassName} placeholder="6 ou 06:00" aria-invalid={Boolean(controller.errors.durationMinutes)} aria-describedby="hours-per-day-help" />
+              <p id="hours-per-day-help" className={`mt-1.5 text-xs ${controller.errors.durationMinutes ? 'ui-text-danger' : 'ui-text-subtle'}`} aria-live="polite">
+                {controller.errors.durationMinutes ?? (durationCalculation?.ok
+                  ? `Termina às ${durationCalculation.endTime}`
+                  : controller.values.startTime && controller.values.hoursPerDay.trim()
+                    ? durationCalculation?.message
+                    : 'Informe as horas como 6 ou 06:00. O fim precisa ficar no mesmo dia, até 23:59.')}
+              </p>
+            </div>
+          )}
         </div>
-        <p className="mt-2 text-xs ui-text-subtle">Esses horários definem a quantidade de horas apontada em cada dia.</p>
+        <p className="mt-2 text-xs ui-text-subtle">{timeInputMode === 'HOURS_PER_DAY' ? 'No período, o mesmo horário de início e a mesma duração serão usados em cada dia gerado.' : 'Esses horários definem a quantidade de horas apontada em cada dia.'}</p>
         <FieldError id="start-time-error" message={controller.errors.startTime} />
       </div>
 
@@ -145,7 +210,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
       <div>
         <label htmlFor="funcao-contrato" className="text-sm font-bold ui-text">Função do profissional de acordo com o contrato do cliente final</label>
         <input id="funcao-contrato" name="funcaoContrato" maxLength={160} value={controller.values.funcaoContrato} onChange={(event) => controller.setField('funcaoContrato', event.target.value)} className={fieldClassName} placeholder="Informe a função conforme o contrato" aria-invalid={Boolean(controller.errors.funcaoContrato)} aria-describedby={controller.errors.funcaoContrato ? 'funcao-contrato-error' : 'funcao-contrato-help'} />
-        <p id="funcao-contrato-help" className="mt-1.5 text-xs ui-text-subtle">Preencha a categoria conforme o contrato ou a orientação do gestor.</p>
+        <p id="funcao-contrato-help" className="mt-1.5 text-xs ui-text-subtle">Opcional. Preencha a categoria conforme o contrato ou a orientação do gestor.</p>
         <FieldError id="funcao-contrato-error" message={controller.errors.funcaoContrato} />
       </div>
 

@@ -12,7 +12,7 @@ import type { TimeEntryFormValues } from './useTimeEntryForm'
 
 const values: TimeEntryFormValues = {
   startDate: '2026-07-20', endDate: '2026-07-20', weekdaysOnly: true, contractorNumber: '', activityId: '',
-  startTime: '', endTime: '', hours: '8', minutes: '0', details: '', funcaoContrato: '', editReason: '',
+  startTime: '', endTime: '', hours: '8', minutes: '0', hoursPerDay: '8', details: '', funcaoContrato: '', editReason: '',
 }
 
 const filters: HistoryFiltersValue = {
@@ -101,16 +101,21 @@ describe('markup acessível de apontamentos e histórico', () => {
     expect(markup).toContain('0/1500')
     expect(markup).toContain('Hora de início')
     expect(markup).toContain('Hora de fim')
+    expect(markup).toContain('Como deseja informar o tempo?')
+    expect(markup).toContain('Início e fim')
+    expect(markup).toContain('Horas por dia')
     expect(markup).toContain('Esses horários definem a quantidade de horas apontada em cada dia.')
     expect(markup).toMatch(/id="start-time"[^>]*required/)
     expect(markup).toMatch(/id="end-time"[^>]*required/)
     expect(markup).toContain('ui-file-input')
     expect(markup).toContain('Função do profissional de acordo com o contrato do cliente final')
+    expect(markup).toContain('Opcional. Preencha a categoria conforme o contrato ou a orientação do gestor.')
     expect(markup).toContain('Gerar RDO (PDF)')
     expect(markup).toContain('Gerar RDO (Word)')
     expect(markup).not.toContain('Como deseja preencher?')
     expect(markup).not.toContain('Duração em horas e minutos')
   })
+
 
   it('oferece filtros de período e dados individuais com labels', () => {
     const markup = renderToStaticMarkup(<HistoryFilters value={filters} onChange={vi.fn()} onApply={vi.fn()} />)
