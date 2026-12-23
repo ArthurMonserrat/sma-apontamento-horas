@@ -43,6 +43,7 @@ export function WorkloadCurrentCard({ workload, jobTitle, isLoading = false, err
         <div className="mt-2 space-y-1">
           <p className="text-lg font-extrabold ui-heading">
             {headline}{workload.source === 'JOB_TITLE' ? ' · definida pelo cargo' : ''}
+            {workload.source === 'CONTRACTUAL' ? ` · carga contratual desde ${formatDate(workload.effectiveFrom)}` : ''}
           </p>
           {workload.source === 'SUPERVISOR_EXCEPTION' && (
             <p className="text-sm ui-text-muted">Exceção individual desde {formatDate(workload.effectiveFrom)}.</p>

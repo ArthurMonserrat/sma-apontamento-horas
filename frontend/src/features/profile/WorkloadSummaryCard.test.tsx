@@ -44,6 +44,16 @@ describe('WorkloadSummaryCard', () => {
     expect(container.textContent).toContain('Cargo: Desenhista/Auxiliar, padrão 8h.')
   })
 
+  it('destaca a carga contratual e a data de vigência', async () => {
+    getEffective.mockResolvedValue({ workloadDefined: true, source: 'CONTRACTUAL', jobTitle: 'Desenhista/Auxiliar', weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 }, effectiveFrom: '2026-10-01' })
+    await act(async () => {
+      root.render(<WorkloadSummaryCard collaboratorId="collaborator-1" />)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(container.textContent).toContain('6h por dia útil · carga contratual desde 01/10/2026')
+    expect(container.textContent).toContain('Cargo: Desenhista/Auxiliar, padrão 8h.')
+  })
+
   it('mostra o estado sem carga sem fabricar saldo', async () => {
     getEffective.mockResolvedValue(null)
     await act(async () => {

@@ -56,8 +56,8 @@ describe('WorkloadExceptionService', () => {
   it('mapeia a carga efetiva e o histórico retornado pelo banco', async () => {
     fake.rpcs.set('banco1_get_effective_workload', () => ({ data: [{ workload_defined: true, workload_source: 'SUPERVISOR_EXCEPTION', job_title: null, effective_from: '2026-12-01', monday_minutes: 300, tuesday_minutes: 360, wednesday_minutes: 420, thursday_minutes: 480, friday_minutes: 0 }], error: null }))
     fake.rpcs.set('banco1_list_workload_exceptions', () => ({ data: [{ id: 'e1', profile_id: 'p1', exception_type: 'PERIOD', valid_from: '2026-12-01', valid_to: '2026-12-05', monday_minutes_target: 300, tuesday_minutes_target: 360, wednesday_minutes_target: 420, thursday_minutes_target: 480, friday_minutes_target: 0, created_by: 'supervisor', created_at: '2026-12-01T10:00:00Z', ended_by: null, ended_at: null, cancelled_by: null, cancelled_at: null }], error: null }))
-    fake.rpcs.set('banco1_list_workload_exception_audit', () => ({ data: [{ id: 'a1', workload_id: 'e1', actor_name: 'Diretora', action: 'CORRECTED', changed_at: '2026-12-02T10:00:00Z', retroactive_from: '2026-12-01' }], error: null }))
+    fake.rpcs.set('banco1_list_workload_exception_audit_details', () => ({ data: [{ id: 'a1', workload_id: 'e1', actor_name: 'Suporte técnico', actor_kind: 'SUPPORT', annotation: 'Anotação administrativa', action: 'CORRECTED', changed_at: '2026-12-02T10:00:00Z', retroactive_from: '2026-12-01' }], error: null }))
     expect(await service.getEffective('p1', '2026-12-02')).toMatchObject({ workloadDefined: true, source: 'SUPERVISOR_EXCEPTION', weekdayMinutes: { monday: 300, friday: 0 } })
-    expect(await service.list('p1')).toMatchObject([{ id: 'e1', type: 'PERIOD', weekdayMinutes: { monday: 300, friday: 0 }, history: [{ actorName: 'Diretora', action: 'CORRECTED', retroactiveFrom: '2026-12-01' }] }])
+    expect(await service.list('p1')).toMatchObject([{ id: 'e1', type: 'PERIOD', weekdayMinutes: { monday: 300, friday: 0 }, history: [{ actorName: 'Suporte técnico', actorKind: 'SUPPORT', annotation: 'Anotação administrativa', action: 'CORRECTED', retroactiveFrom: '2026-12-01' }] }])
   })
 })
