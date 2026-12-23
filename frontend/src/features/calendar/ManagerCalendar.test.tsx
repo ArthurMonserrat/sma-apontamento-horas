@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ManagerCalendar } from './ManagerCalendar'
 import { getCorporateToday } from '../../shared/lib/date'
 
-const { balanceDaysList, balanceSummaryGet, balanceDaysListForCollaborators, pendingPeopleList, pendingDaysList, isCorporateActive } = vi.hoisted(() => ({ balanceDaysList: vi.fn(), balanceSummaryGet: vi.fn(), balanceDaysListForCollaborators: vi.fn(), pendingPeopleList: vi.fn(), pendingDaysList: vi.fn(), isCorporateActive: vi.fn() }))
+const { balanceDaysList, balanceSummaryGet, balanceDaysListForCollaborators, pendingPeopleList, pendingDaysList, isCorporateActive, workloadGetEffective } = vi.hoisted(() => ({ balanceDaysList: vi.fn(), balanceSummaryGet: vi.fn(), balanceDaysListForCollaborators: vi.fn(), pendingPeopleList: vi.fn(), pendingDaysList: vi.fn(), isCorporateActive: vi.fn(), workloadGetEffective: vi.fn() }))
 vi.mock('../collaborator/infrastructure/balanceDaysService', () => ({
   balanceDaysService: { list: (...args: unknown[]) => balanceDaysList(...args), listForCollaborators: (...args: unknown[]) => balanceDaysListForCollaborators(...args) },
   toDailySummary: (day: Record<string, unknown>) => ({ date: day.date, expectedMinutes: day.expectedMinutes, workedMinutes: day.workedMinutes, regularMinutes: day.regularMinutes, extraMinutes: day.extraMinutes, missingMinutes: day.missingMinutes, balanceMinutes: day.balanceMinutes, visualState: 'COMPLETE', workloadDefined: true, baseExpectedMinutes: day.expectedMinutes, justifiedMinutes: 0, isFuture: false, hasIntegralEventConflict: false }),
@@ -22,6 +22,7 @@ vi.mock('./infrastructure/calendarPreregisteredService', () => ({
   PREREGISTERED_CALENDAR_ID_PREFIX: 'prereg:',
   calendarPreregisteredService: { list: (...args: unknown[]) => pendingPeopleList(...args), listDays: (...args: unknown[]) => pendingDaysList(...args) },
 }))
+vi.mock('../workloads/infrastructure/workloadExceptionService', () => ({ workloadExceptionService: { getEffective: (...args: unknown[]) => workloadGetEffective(...args) } }))
 
 let root: Root
 let container: HTMLDivElement
@@ -36,6 +37,7 @@ beforeEach(() => {
   balanceSummaryGet.mockResolvedValue({ hasWorkload: true, firstEffectiveDate: '2026-01-01', expectedMinutes: 6000, workedMinutes: 6100, regularMinutes: 6000, extraMinutes: 100, missingMinutes: 0, balanceMinutes: 100, pendingDays: 2 })
   pendingPeopleList.mockResolvedValue([])
   pendingDaysList.mockResolvedValue([])
+  workloadGetEffective.mockResolvedValue({ workloadDefined: true, source: 'SUPERVISOR_EXCEPTION', jobTitle: null, effectiveFrom: '2026-12-21', weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 } })
   isCorporateActive.mockReturnValue(false)
 })
 
@@ -47,6 +49,23 @@ afterEach(() => {
 const optionsOf = (select: HTMLSelectElement) => Array.from(select.options).map((option) => option.textContent)
 
 describe('ManagerCalendar (diretoria)', () => {
+  it('mostra a carga vigente hoje no cartão da pessoa selecionada', async () => {
+    isCorporateActive.mockReturnValue(true)
+    await act(async () => {
+      root.render(<ManagerCalendar role="DIRECTOR_ADMIN" entries={[]} collaborators={[{ id: 'arthur', name: 'Arthur', jobTitle: 'Desenhista/Auxiliar' }]} />)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const collaboratorSelect = container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!
+    await act(async () => {
+      collaboratorSelect.value = 'arthur'
+      collaboratorSelect.dispatchEvent(new Event('change', { bubbles: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(container.textContent).toContain('6h por dia útil')
+    expect(container.textContent).toContain('Exceção individual desde 21/12/2026.')
+    expect(workloadGetEffective).toHaveBeenCalled()
+  })
+
   it('lista os colaboradores da equipe escolhida mesmo sem apontamentos', async () => {
     await act(async () => {
       root.render(<ManagerCalendar

@@ -11,8 +11,10 @@ import { balanceSummaryService, type BalanceAggregate } from '../collaborator/in
 import { onlineTeamService } from '../teams/infrastructure/onlineTeamService'
 import { isCorporateDataActive } from '../corporate/corporateData'
 import { calendarPreregisteredService, PREREGISTERED_CALENDAR_ID_PREFIX, type CalendarPreregisteredCollaborator } from './infrastructure/calendarPreregisteredService'
+import { workloadExceptionService, type EffectiveWeekdayWorkload } from '../workloads/infrastructure/workloadExceptionService'
+import { WorkloadCurrentCard } from '../workloads/WorkloadCurrentCard'
 
-type Collaborator = { id: string; name: string; role?: 'colaborador' | 'supervisor' | 'diretor'; isPreregistered?: boolean; squadId?: string | null; teamIds?: string[]; departmentIds?: string[] }
+type Collaborator = { id: string; name: string; jobTitle?: string | null; role?: 'colaborador' | 'supervisor' | 'diretor'; isPreregistered?: boolean; squadId?: string | null; teamIds?: string[]; departmentIds?: string[] }
 type ManagerCalendarRole = 'SUPERVISOR' | 'DIRECTOR_ADMIN'
 type Department = { id: string; name: string }
 type ManagerTeam = Pick<Squad, 'id' | 'name'> & { departmentId?: string | null; profileIds?: string[] }
@@ -62,6 +64,9 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
   const [balanceError, setBalanceError] = useState<string | null>(null)
   const [loadedTeams, setLoadedTeams] = useState<ManagerTeam[]>(squads)
   const [pendingCollaborators, setPendingCollaborators] = useState<CalendarPreregisteredCollaborator[]>([])
+  const [selectedWorkload, setSelectedWorkload] = useState<EffectiveWeekdayWorkload | null>(null)
+  const [selectedWorkloadLoading, setSelectedWorkloadLoading] = useState(false)
+  const [selectedWorkloadError, setSelectedWorkloadError] = useState<string | null>(null)
   const monthRange = getMonthRange(monthKey)
 
   useEffect(() => {
@@ -96,6 +101,28 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
   const selectedCollaboratorIds = useMemo(() => selectedCollaboratorId === ALL ? visiblePeople.map((person) => person.id) : [selectedCollaboratorId], [selectedCollaboratorId, visiblePeople])
   const selectedPreregistered = visiblePeople.find((person) => person.id === selectedCollaboratorId)?.isPreregistered === true
   const corporate = isCorporateDataActive()
+  const selectedPerson = visiblePeople.find((person) => person.id === selectedCollaboratorId)
+
+  useEffect(() => {
+    if (!corporate || selectedCollaboratorId === ALL || selectedPreregistered) {
+      setSelectedWorkload(null)
+      setSelectedWorkloadError(null)
+      setSelectedWorkloadLoading(false)
+      return
+    }
+    let active = true
+    setSelectedWorkloadLoading(true)
+    setSelectedWorkloadError(null)
+    void workloadExceptionService.getEffective(selectedCollaboratorId, today)
+      .then((workload) => { if (active) setSelectedWorkload(workload) })
+      .catch((error) => {
+        if (!active) return
+        console.error('Falha ao carregar a carga vigente do calendário gerencial.', error)
+        setSelectedWorkloadError(error instanceof Error ? error.message : 'Não foi possível carregar a carga horária vigente.')
+      })
+      .finally(() => { if (active) setSelectedWorkloadLoading(false) })
+    return () => { active = false }
+  }, [corporate, selectedCollaboratorId, selectedPreregistered, today])
 
   useEffect(() => {
     if (selectedCollaboratorIds.length === 0) { setBalanceDaysByCollaborator({}); setBalanceAggregate(null); setBalanceError(null); return }
@@ -186,6 +213,7 @@ export function ManagerCalendar({ entries, collaborators, squads = EMPTY_TEAMS, 
       <label className="text-sm font-bold text-[var(--color-text)]">Colaborador<select aria-label="Colaborador" value={selectedCollaboratorId} onChange={(event) => { setSelectedCollaboratorId(event.target.value); setOpenedEntries(null) }} className="mt-1 block min-w-48 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-normal"><option value={ALL}>Todos</option>{visiblePeople.map((person) => <option key={person.id} value={person.id}>{person.isPreregistered ? `${person.name} (aguardando primeiro acesso)` : person.name}</option>)}</select></label>
     </div></div>
     {balanceError && <p role="alert" className="text-xs text-[var(--color-danger)]">{balanceError}</p>}{balanceLoading && <p role="status" className="text-xs text-[var(--color-text-muted)]">Atualizando saldo do colaborador…</p>}
+    {selectedCollaboratorId !== ALL && !selectedPreregistered && <WorkloadCurrentCard workload={selectedWorkload} jobTitle={selectedWorkload?.jobTitle ?? selectedPerson?.jobTitle} isLoading={selectedWorkloadLoading} error={selectedWorkloadError} label="Carga vigente hoje" />}
     {selectedCollaboratorId !== ALL && selectedPreregistered && !balanceError && <section className="grid gap-3 sm:grid-cols-3" aria-label="Saldo do colaborador"><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Saldo acumulado</p><p className="mt-1 font-bold">Saldo começa no primeiro apontamento</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Horas extras</p><p className="mt-1 font-bold">—</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Dias pendentes</p><p className="mt-1 font-bold">Saldo começa no primeiro apontamento</p></article></section>}
     {selectedCollaboratorId !== ALL && !selectedPreregistered && balanceAggregate && <section className="grid gap-3 sm:grid-cols-3" aria-label="Saldo do colaborador"><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Saldo acumulado</p><p className="mt-1 font-bold">{balanceAggregate.firstEffectiveDate === null ? 'Saldo começa no primeiro apontamento' : balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.balanceMinutes) : '—'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Horas extras</p><p className="mt-1 font-bold">{balanceAggregate.hasWorkload ? formatMinutes(balanceAggregate.extraMinutes) : '—'}</p></article><article className="rounded-xl border ui-border p-3"><p className="text-xs ui-text-muted">Dias pendentes</p><p className="mt-1 font-bold">{balanceAggregate.firstEffectiveDate === null ? 'Saldo começa no primeiro apontamento' : balanceAggregate.hasWorkload ? balanceAggregate.pendingDays : '—'}</p></article></section>}
     <MonthlyCalendar monthKey={monthKey} selectedDate={selectedDate} days={days} managerDayLabels={managerDayLabels} managerEntryDates={entryDates} omitNoWorkloadLegend={corporate || balanceLoading || Boolean(balanceError)} onMonthChange={(next) => { setMonthKey(next); setOpenedEntries(null) }} onSelectDate={setSelectedDate} onOpenManagerDay={(date) => setOpenedEntries(entryGroupsByDate[date] ?? [])} />

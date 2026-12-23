@@ -94,7 +94,7 @@ export function DiretoriaPage() {
   const [managerEntries, setManagerEntries] = useState<SupervisorPendingEntry[]>([])
   const [managerSquads, setManagerSquads] = useState<Array<Pick<Squad, 'id' | 'name'> & { departmentId: string | null; profileIds: string[] }>>([])
   const [managerDepartments, setManagerDepartments] = useState<Array<{ id: string; name: string }>>([])
-  const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; role: 'colaborador'; squadId: string | null; teamIds: string[]; departmentIds: string[] }>>([])
+  const [managerCollaborators, setManagerCollaborators] = useState<Array<{ id: string; name: string; jobTitle?: string | null; role: 'colaborador'; squadId: string | null; teamIds: string[]; departmentIds: string[] }>>([])
   const currentMonth = getMonthKey(new Date().toISOString().slice(0, 10))
   const corporate = isCorporateDataActive()
 
@@ -123,7 +123,7 @@ export function DiretoriaPage() {
             departments,
             collaborators: people.filter((person) => person.role === 'colaborador').map((person) => {
               const teamIds = teams.filter((team) => team.members.some((member) => member.id === person.id) || team.supervisorId === person.id || team.coSupervisorIds.includes(person.id)).map((team) => team.id)
-              return { id: person.id, name: person.name, role: 'colaborador' as const, squadId: teamIds[0] ?? null, teamIds, departmentIds: person.departmentIds ?? [] }
+              return { id: person.id, name: person.name, jobTitle: person.jobTitle, role: 'colaborador' as const, squadId: teamIds[0] ?? null, teamIds, departmentIds: person.departmentIds ?? [] }
             }),
           }
         })
