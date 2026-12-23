@@ -4,14 +4,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkloadManagementPanel } from './WorkloadManagementPanel'
 
-const { list, getEffective, preview, save, close, removeFuture } = vi.hoisted(() => ({
-  list: vi.fn(), getEffective: vi.fn(), preview: vi.fn(), save: vi.fn(), close: vi.fn(), removeFuture: vi.fn(),
+const { list, getEffective, preview, save, close, removeFuture, getContractContext } = vi.hoisted(() => ({
+  list: vi.fn(), getEffective: vi.fn(), preview: vi.fn(), save: vi.fn(), close: vi.fn(), removeFuture: vi.fn(), getContractContext: vi.fn(),
 }))
 
 vi.mock('../corporate/corporateData', () => ({ isCorporateDataActive: () => true }))
 vi.mock('./infrastructure/workloadExceptionService', () => ({
   workloadExceptionService: { list, getEffective, preview, save, close, removeFuture },
 }))
+vi.mock('./infrastructure/contractualWorkloadService', () => ({ contractualWorkloadService: { getContext: getContractContext } }))
 
 describe('WorkloadManagementPanel', () => {
   let root: Root
@@ -25,6 +26,7 @@ describe('WorkloadManagementPanel', () => {
       createdBy: 'supervisor', createdAt: '2026-12-23T10:00:00Z', endedBy: null, endedAt: null, cancelledBy: null, cancelledAt: null, history: [],
     }])
     getEffective.mockResolvedValue({ workloadDefined: true, source: 'SUPERVISOR_EXCEPTION', jobTitle: null, effectiveFrom: '2026-12-23', weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 } })
+    getContractContext.mockResolvedValue({ systemEntryDate: '2026-12-01', jobTitle: 'Desenhista/Auxiliar', effective: null, versions: [], audit: [] })
     preview.mockResolvedValue({ minimumEffectiveDate: '2026-12-21', estimatedBalanceDeltaMinutes: 240, isValid: true, message: null })
     save.mockResolvedValue('exception-1')
     close.mockResolvedValue(undefined)

@@ -8,6 +8,8 @@ export type WorkloadExceptionAuditItem = {
   id: string
   exceptionId: string
   actorName: string
+  actorKind: 'USER' | 'SYSTEM' | 'SUPPORT'
+  annotation: string | null
   action: 'CREATED' | 'CORRECTED'
   changedAt: string
   retroactiveFrom: string | null
@@ -38,7 +40,7 @@ export type WorkloadExceptionPreview = {
 
 export type EffectiveWeekdayWorkload = {
   workloadDefined: boolean
-  source: 'JOB_TITLE' | 'SUPERVISOR_EXCEPTION'
+  source: 'JOB_TITLE' | 'CONTRACTUAL' | 'SUPERVISOR_EXCEPTION'
   jobTitle: string | null
   effectiveFrom: string
   weekdayMinutes: WorkloadWeekdayMinutes
@@ -50,7 +52,7 @@ type ExceptionRow = {
   created_by: string; created_at: string; ended_by: string | null; ended_at: string | null; cancelled_by: string | null; cancelled_at: string | null
 }
 
-type AuditRow = { id: string; workload_id: string; actor_name: string; action: 'CREATED' | 'CORRECTED'; changed_at: string; retroactive_from: string | null }
+type AuditRow = { id: string; workload_id: string; actor_name: string; actor_kind: 'USER' | 'SYSTEM' | 'SUPPORT'; annotation: string | null; action: 'CREATED' | 'CORRECTED'; changed_at: string; retroactive_from: string | null }
 
 function mapException(row: ExceptionRow): WorkloadException {
   return {
@@ -81,7 +83,7 @@ export class WorkloadExceptionService {
     if (!row) return null
     return {
       workloadDefined: Boolean(row.workload_defined),
-      source: row.workload_source === 'SUPERVISOR_EXCEPTION' ? 'SUPERVISOR_EXCEPTION' : 'JOB_TITLE',
+      source: row.workload_source === 'SUPERVISOR_EXCEPTION' || row.workload_source === 'CONTRACTUAL' ? row.workload_source : 'JOB_TITLE',
       jobTitle: typeof row.job_title === 'string' ? row.job_title : null,
       effectiveFrom: String(row.effective_from ?? ''),
       weekdayMinutes: { monday: Number(row.monday_minutes ?? 0), tuesday: Number(row.tuesday_minutes ?? 0), wednesday: Number(row.wednesday_minutes ?? 0), thursday: Number(row.thursday_minutes ?? 0), friday: Number(row.friday_minutes ?? 0) },
@@ -92,13 +94,14 @@ export class WorkloadExceptionService {
     const client = this.client()
     const [exceptionResult, auditResult] = await Promise.all([
       client.rpc('banco1_list_workload_exceptions', { p_profile_id: profileId }),
-      client.rpc('banco1_list_workload_exception_audit', { p_profile_id: profileId }),
+      client.rpc('banco1_list_workload_exception_audit_details', { p_profile_id: profileId }),
     ])
     const { data, error } = exceptionResult
     if (error) throw corporateDataError(error, 'Não foi possível carregar as exceções de carga.')
     if (auditResult.error) throw corporateDataError(auditResult.error, 'Não foi possível carregar o histórico das exceções de carga.')
     const history = ((auditResult.data ?? []) as AuditRow[]).map((row) => ({
-      id: row.id, exceptionId: row.workload_id, actorName: row.actor_name, action: row.action, changedAt: row.changed_at, retroactiveFrom: row.retroactive_from,
+      id: row.id, exceptionId: row.workload_id, actorName: row.actor_name, actorKind: row.actor_kind,
+      annotation: row.annotation, action: row.action, changedAt: row.changed_at, retroactiveFrom: row.retroactive_from,
     }))
     return ((data ?? []) as ExceptionRow[]).map((row) => ({
       ...mapException(row),

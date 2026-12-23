@@ -6,7 +6,7 @@ import type { DailySummary, CalendarVisualState } from '../../calendar/types'
 export type BalanceDay = {
   date: string
   workloadDefined: boolean
-  workloadSource: 'JOB_TITLE' | 'SUPERVISOR_EXCEPTION' | null
+  workloadSource: 'JOB_TITLE' | 'CONTRACTUAL' | 'SUPERVISOR_EXCEPTION' | null
   jobTitle: string | null
   effectiveFrom: string | null
   expectedMinutes: number
@@ -44,7 +44,7 @@ export type BalanceDayRow = {
 export type CollaboratorBalanceDay = { collaboratorId: string; day: BalanceDay }
 
 function sourceOf(value: string | null): BalanceDay['workloadSource'] {
-  return value === 'JOB_TITLE' || value === 'SUPERVISOR_EXCEPTION' ? value : null
+  return value === 'JOB_TITLE' || value === 'CONTRACTUAL' || value === 'SUPERVISOR_EXCEPTION' ? value : null
 }
 
 export function toBalanceDay(row: BalanceDayRow): BalanceDay {

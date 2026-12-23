@@ -5,6 +5,7 @@ import { isCorporateDataActive } from '../corporate/corporateData'
 import type { EffectiveWorkloadHistory, WorkloadWeekdayMinutes } from './types'
 import { WorkloadCurrentCard } from './WorkloadCurrentCard'
 import { workloadExceptionService, type WorkloadException, type WorkloadExceptionType } from './infrastructure/workloadExceptionService'
+import { contractualWorkloadService, type ContractualWorkloadContext } from './infrastructure/contractualWorkloadService'
 
 type Collaborator = { id: string; name: string; jobTitle?: string | null }
 type Props = { collaborators: Collaborator[] }
@@ -36,6 +37,7 @@ function effectiveHistory(exceptions: WorkloadException[]): EffectiveWorkloadHis
 export function WorkloadManagementPanel({ collaborators }: Props) {
   const [selectedId, setSelectedId] = useState(collaborators[0]?.id ?? '')
   const [exceptions, setExceptions] = useState<WorkloadException[]>([])
+  const [contractContext, setContractContext] = useState<ContractualWorkloadContext | null>(null)
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof workloadExceptionService.getEffective>>>(null)
   const [weekdayMinutes, setWeekdayMinutes] = useState<WorkloadWeekdayMinutes>(emptyMinutes)
   const [sameMinutes, setSameMinutes] = useState('')
@@ -58,17 +60,20 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
   useEffect(() => { if (!selectedId && collaborators[0]) setSelectedId(collaborators[0].id) }, [collaborators, selectedId])
 
   const reload = useCallback(async (profileId: string) => {
-    if (!profileId) { setExceptions([]); setCurrent(null); return }
+    if (!profileId) { setExceptions([]); setCurrent(null); setContractContext(null); return }
     setExceptions([])
     setCurrent(null)
+    setContractContext(null)
     setLoading(true); setError(null)
     try {
-      const [loadedExceptions, effective] = await Promise.all([
+      const [loadedExceptions, effective, loadedContractContext] = await Promise.all([
         workloadExceptionService.list(profileId),
         workloadExceptionService.getEffective(profileId, getCorporateToday()),
+        contractualWorkloadService.getContext(profileId, null),
       ])
       setExceptions(loadedExceptions)
       setCurrent(effective)
+      setContractContext(loadedContractContext)
       setWeekdayMinutes(effective?.weekdayMinutes ?? emptyMinutes())
     } catch (loadError) {
       console.error('Falha ao carregar exceções e carga efetiva.', loadError)
@@ -205,7 +210,7 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
       <section className="rounded-2xl border ui-border ui-surface p-5" aria-labelledby="workload-management-title">
         <p className="text-xs font-bold uppercase tracking-wider ui-text-subtle">Exceções individuais</p>
         <h2 id="workload-management-title" className="mt-1 text-xl font-extrabold ui-heading">Cargas horárias da equipe</h2>
-        <p className="mt-2 text-sm leading-6 ui-text-muted">Fora das exceções, a carga vem do cargo. Uma exceção por período prevalece sobre uma exceção fixa nos dias em que coincidem.</p>
+        <p className="mt-2 text-sm leading-6 ui-text-muted">A prioridade é exceção individual, carga contratual e depois carga do cargo. Uma exceção por período prevalece sobre uma fixa nos dias em que coincidem.</p>
         {collaborators.length === 0 ? <p className="mt-5 rounded-xl ui-surface-subtle p-4 text-sm font-semibold ui-text-muted">Nenhum colaborador ativo nas suas equipes.</p> : <>
           <label className="mt-5 block max-w-xl text-sm font-bold ui-text">Colaborador
             <select aria-label="Colaborador da carga" value={selectedId} onChange={(event) => { setSelectedId(event.target.value); setEditingExceptionId(null); setError(null); setFeedback(null) }} className="mt-2 w-full ui-field rounded-xl px-3 py-2.5 font-normal ui-text">
@@ -233,7 +238,8 @@ export function WorkloadManagementPanel({ collaborators }: Props) {
           {feedback && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">{feedback}</p>}
         </>}
       </section>
-      {selectedId && <section className="rounded-2xl border ui-border ui-surface p-5" aria-label="Histórico de exceções"><h3 className="text-lg font-extrabold ui-heading">Histórico de exceções</h3>{history.length === 0 ? <p className="mt-3 text-sm ui-text-muted">Nenhuma exceção registrada.</p> : <ul className="mt-3 divide-y divide-[var(--color-border)]">{exceptions.map((item) => { const cancelled = Boolean(item.cancelledAt); const fixedOpen = item.type === 'FIXED' && !item.validTo && !cancelled; const future = item.validFrom > today && !cancelled; return <li key={item.id} className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"><div><p className="font-semibold ui-text">{exceptionLabel(item.type)} · {formatDatePtBr(item.validFrom)}{item.validTo ? ` a ${formatDatePtBr(item.validTo)}` : ' em diante'}{cancelled ? ' · removida' : ''}</p><p className="mt-1 text-xs ui-text-muted">Seg–Sex: {days.map(([day, label]) => `${label.slice(0, 3)} ${formatMinutes(item.weekdayMinutes[day])}`).join(' · ')}</p><p className="mt-1 text-xs ui-text-muted">Criada em {new Date(item.createdAt).toLocaleString('pt-BR')}</p>{item.history.map((change) => <p key={change.id} className="mt-2 text-xs ui-text-muted">{change.action === 'CORRECTED' ? 'Corrigida' : 'Registrada'} por {change.actorName} em {new Date(change.changedAt).toLocaleString('pt-BR')}{change.retroactiveFrom ? ` · vigência retroativa desde ${formatDatePtBr(change.retroactiveFrom)}` : ''}</p>)}</div><div className="flex flex-wrap gap-2">{!cancelled && <button type="button" disabled={isSaving} onClick={() => startCorrection(item)} className="ui-button-secondary">Corrigir</button>}{fixedOpen && <><label className="text-xs font-semibold ui-text-muted">Encerrar em<input aria-label={`Encerrar exceção ${item.id}`} type="date" min={item.validFrom > today ? item.validFrom : today} value={closeDates[item.id] ?? (item.validFrom > today ? item.validFrom : today)} onChange={(event) => setCloseDates((currentValue) => ({ ...currentValue, [item.id]: event.target.value }))} className="ml-2 ui-field rounded-lg px-2 py-1.5" /></label><button type="button" disabled={isSaving} onClick={() => void closeException(item)} className="ui-button-secondary">Encerrar fixa</button></>}{future && <button type="button" disabled={isSaving} onClick={() => void removeFuture(item)} className="rounded-lg border border-[var(--color-danger)] px-3 py-1.5 text-xs font-bold text-[var(--color-danger)]">Remover exceção futura</button>}</div></li> })}</ul>}</section>}
+      {selectedId && <section className="rounded-2xl border ui-border ui-surface p-5" aria-label="Histórico de exceções"><h3 className="text-lg font-extrabold ui-heading">Histórico de exceções</h3>{history.length === 0 ? <p className="mt-3 text-sm ui-text-muted">Nenhuma exceção registrada.</p> : <ul className="mt-3 divide-y divide-[var(--color-border)]">{exceptions.map((item) => { const cancelled = Boolean(item.cancelledAt); const fixedOpen = item.type === 'FIXED' && !item.validTo && !cancelled; const future = item.validFrom > today && !cancelled; return <li key={item.id} className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between"><div><p className="font-semibold ui-text">{exceptionLabel(item.type)} · {formatDatePtBr(item.validFrom)}{item.validTo ? ` a ${formatDatePtBr(item.validTo)}` : ' em diante'}{cancelled ? ' · removida' : ''}</p><p className="mt-1 text-xs ui-text-muted">Seg–Sex: {days.map(([day, label]) => `${label.slice(0, 3)} ${formatMinutes(item.weekdayMinutes[day])}`).join(' · ')}</p><p className="mt-1 text-xs ui-text-muted">Criada em {new Date(item.createdAt).toLocaleString('pt-BR')}</p>{item.history.map((change) => <p key={change.id} className="mt-2 text-xs ui-text-muted">{change.action === 'CORRECTED' ? 'Corrigida' : 'Registrada'} por {change.actorName} em {new Date(change.changedAt).toLocaleString('pt-BR')}{change.retroactiveFrom ? ` · vigência retroativa desde ${formatDatePtBr(change.retroactiveFrom)}` : ''}{change.annotation ? ` · ${change.annotation}` : ''}</p>)}</div><div className="flex flex-wrap gap-2">{!cancelled && <button type="button" disabled={isSaving} onClick={() => startCorrection(item)} className="ui-button-secondary">Corrigir</button>}{fixedOpen && <><label className="text-xs font-semibold ui-text-muted">Encerrar em<input aria-label={`Encerrar exceção ${item.id}`} type="date" min={item.validFrom > today ? item.validFrom : today} value={closeDates[item.id] ?? (item.validFrom > today ? item.validFrom : today)} onChange={(event) => setCloseDates((currentValue) => ({ ...currentValue, [item.id]: event.target.value }))} className="ml-2 ui-field rounded-lg px-2 py-1.5" /></label><button type="button" disabled={isSaving} onClick={() => void closeException(item)} className="ui-button-secondary">Encerrar fixa</button></>}{future && <button type="button" disabled={isSaving} onClick={() => void removeFuture(item)} className="rounded-lg border border-[var(--color-danger)] px-3 py-1.5 text-xs font-bold text-[var(--color-danger)]">Remover exceção futura</button>}</div></li> })}</ul>}</section>}
+      {selectedId && <section className="rounded-2xl border ui-border ui-surface p-5" aria-label="Histórico de cargas contratuais"><h3 className="text-lg font-extrabold ui-heading">Histórico de cargas contratuais</h3><p className="mt-1 text-xs ui-text-muted">Consulta somente leitura. A diretoria administra as cargas contratuais.</p>{!contractContext || contractContext.versions.length === 0 ? <p className="mt-3 text-sm ui-text-muted">Nenhuma carga contratual registrada.</p> : <ul className="mt-3 divide-y divide-[var(--color-border)]">{contractContext.versions.map((version) => <li key={version.id} className="py-3"><p className="font-semibold ui-text">Vigente desde {formatDatePtBr(version.validFrom)}{version.validTo ? ` até ${formatDatePtBr(version.validTo)}` : ' em diante'}{version.supersededAt ? ' · substituída' : ''}</p><p className="mt-1 text-xs ui-text-muted">{days.map(([day, label]) => `${label.slice(0, 3)} ${formatMinutes(version.weekdayMinutes[day])}`).join(' · ')}</p>{contractContext.audit.filter((item) => item.effectiveFrom === version.validFrom).map((item) => <p key={item.id} className="mt-1 text-xs ui-text-muted">{item.action === 'CORRECTED' ? 'Corrigida' : 'Registrada'} por {item.actorName} em {new Date(item.changedAt).toLocaleString('pt-BR')}{item.annotation ? ` · ${item.annotation}` : ''}</p>)}</li>)}</ul>}</section>}
     </div>
   )
 }
