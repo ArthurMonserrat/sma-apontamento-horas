@@ -17,7 +17,7 @@ export function normalizeCreateData(data: CreateTimeEntryData): CreateTimeEntryD
   const startTime = data.startTime?.trim() || undefined
   const endTime = data.endTime?.trim() || undefined
   if (!startTime || !endTime) throw new Error('Informe a hora de início e a hora de fim.')
-  if (timeRangeToMinutes(startTime, endTime) === null) throw new Error('Informe um intervalo de horas válido.')
+  if (timeRangeToMinutes(startTime, endTime) === null) throw new Error('Use o formato HH:MM entre 00:00 e 23:59 e informe o fim depois do início.')
   if (!Number.isInteger(data.durationMinutes) || data.durationMinutes <= 0 || data.durationMinutes > MAX_ENTRY_MINUTES) {
     throw new Error('Informe uma duração válida.')
   }

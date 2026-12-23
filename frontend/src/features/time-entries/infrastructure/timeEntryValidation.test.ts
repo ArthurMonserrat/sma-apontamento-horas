@@ -18,7 +18,7 @@ describe('validação de persistência dos horários', () => {
   })
 
   it('recusa intervalo inválido', () => {
-    expect(() => normalizeCreateData({ ...validData, endTime: '07:59' })).toThrow('Informe um intervalo de horas válido.')
+    expect(() => normalizeCreateData({ ...validData, endTime: '07:59' })).toThrow('Use o formato HH:MM entre 00:00 e 23:59 e informe o fim depois do início.')
   })
 
   it('preserva o intervalo válido após limpar os campos', () => {

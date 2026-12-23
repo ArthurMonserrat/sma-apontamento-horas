@@ -122,7 +122,7 @@ export function TimeEntryFields({ values, errors, maxDate, allowBatchMode = true
           </div>
         </div>
         <p className="mt-2 text-xs ui-text-subtle">
-          Se a data final for diferente, o sistema criará automaticamente lançamentos individuais para cada dia do período.
+          Com data final diferente, o mesmo horário é repetido em cada dia. Para horários diferentes por dia, faça um apontamento para cada dia.
         </p>
         <label className={`mt-3 inline-flex items-center gap-2 text-sm font-semibold ui-text ${allowBatchMode ? '' : 'opacity-60'}`}>
           <input type="checkbox" checked={values.weekdaysOnly} onChange={(event) => onChange('weekdaysOnly', event.target.checked)} disabled={!allowBatchMode || dateFieldsLocked} className="h-4 w-4 rounded border-[var(--color-border)] bg-[var(--color-surface)] accent-[var(--color-primary)]" />

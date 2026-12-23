@@ -9,14 +9,23 @@ import { useSession } from '../session/useSession'
 import { isCorporateSession } from '../session/sessionActor'
 import { MAX_DETAILS_LENGTH } from '../../config/business'
 import { timeRangeToMinutes } from './domain'
+import { formatTime24h } from '../../shared/lib/time'
+import { TimeInput24h } from './TimeInput24h'
 import {
+  buildTimeEntryPeriodPreview,
   calculateEndTimeFromDuration,
+  formatCompactDuration,
   formatDurationInput,
   getActiveTimeEntryInputMode,
   readPreferredTimeEntryInputMode,
   rememberTimeEntryInputMode,
   type TimeEntryInputMode,
 } from './timeEntryTimeInput'
+
+function formatPeriodPreviewDate(value: string) {
+  const [, , month, day] = value.match(/^(\d{4})-(\d{2})-(\d{2})$/) ?? []
+  return day && month ? `${day}/${month}` : value
+}
 
 export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const [searchParams] = useSearchParams()
@@ -36,6 +45,22 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
   const durationCalculation = timeInputMode === 'HOURS_PER_DAY'
     ? calculateEndTimeFromDuration(controller.values.startTime, controller.values.hoursPerDay)
     : null
+  const showPeriodPreview = controller.mode === 'CREATE' && controller.values.startDate !== controller.values.endDate
+  const periodPreview = buildTimeEntryPeriodPreview({
+    startDate: controller.values.startDate,
+    endDate: controller.values.endDate,
+    weekdaysOnly: controller.values.weekdaysOnly,
+    mode: timeInputMode,
+    startTime: controller.values.startTime,
+    endTime: controller.values.endTime,
+    hoursPerDay: controller.values.hoursPerDay,
+  })
+  const previewItems = rdoDays.length > 0
+    ? rdoDays.map((day) => ({ date: day.data, startTime: controller.values.startTime, endTime: controller.values.endTime, durationMinutes: day.horas * 60 + day.minutos }))
+    : periodPreview.items
+  const previewTotalMinutes = rdoDays.length > 0
+    ? rdoDays.reduce((total, day) => total + day.horas * 60 + day.minutos, 0)
+    : periodPreview.totalDurationMinutes
 
   useEffect(() => {
     if (Object.keys(controller.errors).length === 0 && !controller.editReasonError) return
@@ -44,6 +69,7 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const startAnotherActivity = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('data-save-action') === 'another'
     const timeOverride = timeInputMode === 'HOURS_PER_DAY' && durationCalculation
       ? {
           startTime: controller.values.startTime,
@@ -52,11 +78,12 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
           error: durationCalculation.ok ? undefined : { field: durationCalculation.field, message: durationCalculation.message },
         }
       : undefined
-    const saved = await controller.submit(rdoDays, timeOverride)
+    const saved = await controller.submit(rdoDays, timeOverride, startAnotherActivity)
     if (saved) {
       setRdoDays([])
       setRdoMessage(null)
       setRdoStatus('idle')
+      if (startAnotherActivity) window.requestAnimationFrame(() => document.getElementById('activity')?.focus())
     }
   }
 
@@ -175,12 +202,12 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="start-time" className="text-sm font-bold ui-text">Hora de início</label>
-            <input id="start-time" name="startTime" type="time" required value={controller.values.startTime} onChange={(event) => controller.setField('startTime', event.target.value)} className={fieldClassName} aria-invalid={Boolean(controller.errors.startTime)} aria-describedby={controller.errors.startTime ? 'start-time-error' : undefined} />
+            <TimeInput24h id="start-time" name="startTime" label="Hora de início" required value={controller.values.startTime} onChange={(value) => controller.setField('startTime', value)} className={fieldClassName} invalid={Boolean(controller.errors.startTime)} describedBy={controller.errors.startTime ? 'start-time-error' : undefined} />
           </div>
           {timeInputMode === 'RANGE' ? (
             <div>
               <label htmlFor="end-time" className="text-sm font-bold ui-text">Hora de fim</label>
-              <input id="end-time" name="endTime" type="time" required value={controller.values.endTime} onChange={(event) => controller.setField('endTime', event.target.value)} className={fieldClassName} aria-invalid={Boolean(controller.errors.startTime)} aria-describedby={controller.errors.startTime ? 'start-time-error' : undefined} />
+              <TimeInput24h id="end-time" name="endTime" label="Hora de fim" required value={controller.values.endTime} onChange={(value) => controller.setField('endTime', value)} className={fieldClassName} invalid={Boolean(controller.errors.startTime)} describedBy={controller.errors.startTime ? 'start-time-error' : undefined} />
             </div>
           ) : (
             <div>
@@ -222,9 +249,32 @@ export function TimeEntryForm({ entryId }: { entryId?: string }) {
         </div>
       )}
 
+      {showPeriodPreview && (
+        <section aria-label="Prévia dos apontamentos do período" aria-live="polite" className="rounded-xl border ui-border ui-surface-subtle p-4">
+          <h2 className="font-bold ui-heading">Serão criados {previewItems.length} apontamentos</h2>
+          {previewItems.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-sm ui-text">
+              {previewItems.map((item) => {
+                const timeLabel = item.startTime && item.endTime
+                  ? `${formatTime24h(item.startTime)}–${formatTime24h(item.endTime)}`
+                  : rdoDays.length > 0 ? 'Horário não informado' : 'Horário pendente'
+                const durationLabel = item.durationMinutes === null ? 'horas pendentes' : formatCompactDuration(item.durationMinutes)
+                return <li key={item.date}>{formatPeriodPreviewDate(item.date)} · {timeLabel} ({durationLabel})</li>
+              })}
+            </ul>
+          ) : <p className="mt-2 text-sm ui-text-muted">Nenhum apontamento será criado com os dias selecionados.</p>}
+          <p className="mt-3 text-sm font-bold ui-text">
+            {previewTotalMinutes === null ? 'Total: informe horários válidos.' : `Total ${formatCompactDuration(previewTotalMinutes)}`}
+          </p>
+        </section>
+      )}
+
       <div className="flex flex-col-reverse gap-3 border-t ui-border pt-5 sm:flex-row sm:justify-end">
         <Link to="/colaborador/historico" className="rounded-xl border ui-border px-5 py-3 text-center text-sm font-bold ui-text hover:bg-[var(--color-surface-subtle)]">Voltar ao histórico</Link>
-        <button type="submit" disabled={controller.isSubmitting} className="rounded-xl ui-button-primary px-6 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60">
+        {controller.mode === 'CREATE' && <button type="submit" data-save-action="another" disabled={controller.isSubmitting} className="rounded-xl border ui-border px-6 py-3 text-sm font-bold ui-text hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-60">
+          Salvar e lançar outra atividade
+        </button>}
+        <button type="submit" data-save-action="finish" disabled={controller.isSubmitting} className="rounded-xl ui-button-primary px-6 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60">
           {controller.isSubmitting ? 'Salvando…' : submitLabel}
         </button>
       </div>

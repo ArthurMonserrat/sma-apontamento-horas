@@ -85,7 +85,7 @@ export function validateTimeEntry(
   if (!hasStartTime || !hasEndTime) {
     errors.startTime = 'Informe a hora de início e a hora de fim.'
   } else if (timeRangeToMinutes(data.startTime, data.endTime) === null) {
-    errors.startTime = 'Informe um intervalo de horas válido, com o fim posterior ao início.'
+    errors.startTime = 'Use o formato HH:MM entre 00:00 e 23:59 e informe o fim depois do início.'
   }
   if (data.details.length > MAX_DETAILS_LENGTH) errors.details = `Use no máximo ${MAX_DETAILS_LENGTH} caracteres.`
   if (contractorNumber.length > 160) errors.contractorNumber = 'Use no máximo 160 caracteres.'
