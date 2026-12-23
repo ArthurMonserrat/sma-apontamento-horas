@@ -4,6 +4,15 @@ import type { WorkloadWeekdayMinutes } from '../types'
 
 export type WorkloadExceptionType = 'FIXED' | 'PERIOD'
 
+export type WorkloadExceptionAuditItem = {
+  id: string
+  exceptionId: string
+  actorName: string
+  action: 'CREATED' | 'CORRECTED'
+  changedAt: string
+  retroactiveFrom: string | null
+}
+
 export type WorkloadException = {
   id: string
   profileId: string
@@ -17,6 +26,14 @@ export type WorkloadException = {
   endedAt: string | null
   cancelledBy: string | null
   cancelledAt: string | null
+  history: WorkloadExceptionAuditItem[]
+}
+
+export type WorkloadExceptionPreview = {
+  minimumEffectiveDate: string | null
+  estimatedBalanceDeltaMinutes: number | null
+  isValid: boolean
+  message: string | null
 }
 
 export type EffectiveWeekdayWorkload = {
@@ -33,12 +50,14 @@ type ExceptionRow = {
   created_by: string; created_at: string; ended_by: string | null; ended_at: string | null; cancelled_by: string | null; cancelled_at: string | null
 }
 
+type AuditRow = { id: string; workload_id: string; actor_name: string; action: 'CREATED' | 'CORRECTED'; changed_at: string; retroactive_from: string | null }
+
 function mapException(row: ExceptionRow): WorkloadException {
   return {
     id: row.id, profileId: row.profile_id, type: row.exception_type, validFrom: row.valid_from, validTo: row.valid_to,
     weekdayMinutes: { monday: Number(row.monday_minutes_target), tuesday: Number(row.tuesday_minutes_target), wednesday: Number(row.wednesday_minutes_target), thursday: Number(row.thursday_minutes_target), friday: Number(row.friday_minutes_target) },
     createdBy: row.created_by, createdAt: row.created_at, endedBy: row.ended_by, endedAt: row.ended_at,
-    cancelledBy: row.cancelled_by, cancelledAt: row.cancelled_at,
+    cancelledBy: row.cancelled_by, cancelledAt: row.cancelled_at, history: [],
   }
 }
 
@@ -70,18 +89,53 @@ export class WorkloadExceptionService {
   }
 
   async list(profileId: string) {
-    const { data, error } = await this.client().rpc('banco1_list_workload_exceptions', { p_profile_id: profileId })
+    const client = this.client()
+    const [exceptionResult, auditResult] = await Promise.all([
+      client.rpc('banco1_list_workload_exceptions', { p_profile_id: profileId }),
+      client.rpc('banco1_list_workload_exception_audit', { p_profile_id: profileId }),
+    ])
+    const { data, error } = exceptionResult
     if (error) throw corporateDataError(error, 'Não foi possível carregar as exceções de carga.')
-    return ((data ?? []) as ExceptionRow[]).map(mapException)
+    if (auditResult.error) throw corporateDataError(auditResult.error, 'Não foi possível carregar o histórico das exceções de carga.')
+    const history = ((auditResult.data ?? []) as AuditRow[]).map((row) => ({
+      id: row.id, exceptionId: row.workload_id, actorName: row.actor_name, action: row.action, changedAt: row.changed_at, retroactiveFrom: row.retroactive_from,
+    }))
+    return ((data ?? []) as ExceptionRow[]).map((row) => ({
+      ...mapException(row),
+      history: history.filter((item) => item.exceptionId === row.id),
+    }))
   }
 
-  async save(input: { profileId: string; type: WorkloadExceptionType; validFrom: string; validTo: string | null; weekdayMinutes: WorkloadWeekdayMinutes }) {
-    const { data, error } = await this.client().rpc('banco1_save_workload_exception', {
+  private exceptionPayload(input: { profileId: string; type: WorkloadExceptionType; validFrom: string; validTo: string | null; weekdayMinutes: WorkloadWeekdayMinutes }) {
+    return {
       p_profile_id: input.profileId, p_exception_type: input.type, p_valid_from: input.validFrom, p_valid_to: input.validTo,
       p_monday_minutes: input.weekdayMinutes.monday, p_tuesday_minutes: input.weekdayMinutes.tuesday,
       p_wednesday_minutes: input.weekdayMinutes.wednesday, p_thursday_minutes: input.weekdayMinutes.thursday,
       p_friday_minutes: input.weekdayMinutes.friday,
+    }
+  }
+
+  async preview(input: { profileId: string; exceptionId?: string | null; type: WorkloadExceptionType; validFrom: string; validTo: string | null; weekdayMinutes: WorkloadWeekdayMinutes }): Promise<WorkloadExceptionPreview> {
+    const { data, error } = await this.client().rpc('banco1_preview_workload_exception', {
+      ...this.exceptionPayload(input), p_exception_id: input.exceptionId ?? null,
     })
+    if (error) throw corporateDataError(error, 'Não foi possível estimar a alteração de saldo.')
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null
+    if (!row) throw new Error('Não foi possível estimar a alteração de saldo.')
+    return {
+      minimumEffectiveDate: typeof row.minimum_effective_date === 'string' ? row.minimum_effective_date : null,
+      estimatedBalanceDeltaMinutes: row.estimated_balance_delta_minutes === null || row.estimated_balance_delta_minutes === undefined
+        ? null : Number(row.estimated_balance_delta_minutes),
+      isValid: Boolean(row.is_valid),
+      message: typeof row.message === 'string' ? row.message : null,
+    }
+  }
+
+  async save(input: { profileId: string; exceptionId?: string | null; type: WorkloadExceptionType; validFrom: string; validTo: string | null; weekdayMinutes: WorkloadWeekdayMinutes }) {
+    const payload = this.exceptionPayload(input)
+    const { data, error } = input.exceptionId
+      ? await this.client().rpc('banco1_update_workload_exception', { ...payload, p_exception_id: input.exceptionId })
+      : await this.client().rpc('banco1_save_workload_exception', payload)
     if (error) throw corporateDataError(error, 'Não foi possível salvar a exceção de carga.')
     return String(data)
   }

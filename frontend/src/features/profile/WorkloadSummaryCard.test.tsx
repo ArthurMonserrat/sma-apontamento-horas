@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkloadSummaryCard } from './WorkloadSummaryCard'
 
 const { getEffective } = vi.hoisted(() => ({ getEffective: vi.fn() }))
-vi.mock('../workloads/infrastructure/workloadService', () => ({ workloadService: { getEffective } }))
+vi.mock('../workloads/infrastructure/workloadExceptionService', () => ({ workloadExceptionService: { getEffective } }))
 
 describe('WorkloadSummaryCard', () => {
   let root: Root
   let container: HTMLDivElement
 
   beforeEach(() => {
-    getEffective.mockResolvedValue({ source: 'JOB_TITLE', jobTitle: 'Estagiário', dailyMinutes: 360, weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 }, effectiveFrom: '2026-10-13' })
+    getEffective.mockResolvedValue({ workloadDefined: true, source: 'JOB_TITLE', jobTitle: 'Estagiário', weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 }, effectiveFrom: '2026-10-13' })
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -24,15 +24,24 @@ describe('WorkloadSummaryCard', () => {
     vi.clearAllMocks()
   })
 
-  it('exibe carga, origem e vigência retornadas do banco', async () => {
+  it('destaca a carga vigente do cargo e formata a data em padrão brasileiro', async () => {
     await act(async () => {
       root.render(<WorkloadSummaryCard collaboratorId="collaborator-1" />)
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-    expect(container.textContent).toContain('Estagiário (6h)')
-    expect(container.textContent).toContain('06:00 por dia útil')
-    expect(container.textContent).toContain('derivada do cargo')
-    expect(container.textContent).toContain('2026-10-13')
+    expect(container.textContent).toContain('6h por dia útil · definida pelo cargo')
+    expect(container.textContent).toContain('Cargo: Estagiário, padrão 6h.')
+  })
+
+  it('destaca a exceção individual e mantém o cargo padrão em texto menor', async () => {
+    getEffective.mockResolvedValue({ workloadDefined: true, source: 'SUPERVISOR_EXCEPTION', jobTitle: null, weekdayMinutes: { monday: 360, tuesday: 360, wednesday: 360, thursday: 360, friday: 360 }, effectiveFrom: '2026-12-21' })
+    await act(async () => {
+      root.render(<WorkloadSummaryCard collaboratorId="collaborator-1" jobTitle="Desenhista/Auxiliar" />)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(container.textContent).toContain('6h por dia útil')
+    expect(container.textContent).toContain('Exceção individual desde 21/12/2026.')
+    expect(container.textContent).toContain('Cargo: Desenhista/Auxiliar, padrão 8h.')
   })
 
   it('mostra o estado sem carga sem fabricar saldo', async () => {
