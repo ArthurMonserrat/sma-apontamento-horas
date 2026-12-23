@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf'
 import { AlignmentType, Document, HeadingLevel, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from 'docx'
 import { areValidDurationParts, formatMinutes } from '../time-entries/domain'
 import { formatDatePtBr, isIsoDate } from '../../shared/lib/date'
+import { formatTime24h } from '../../shared/lib/time'
 
 type RdoFormData = {
   entryDate?: string
@@ -46,8 +47,8 @@ export function buildRdoData(values: RdoFormData, context: RdoContext) {
     contractorNumber: values.contractorNumber.trim(),
     date: entryDate, professional: context.name, category: values.funcaoContrato?.trim() || context.jobTitle || '',
     duration: formatMinutes(hours * 60 + minutes),
-    startTime: values.startTime?.trim() || '',
-    endTime: values.endTime?.trim() || '',
+    startTime: formatTime24h(values.startTime),
+    endTime: formatTime24h(values.endTime),
     activity: context.activityName ?? '', details: values.details.trim(),
     assinaturaBase64: context.assinaturaBase64,
   }

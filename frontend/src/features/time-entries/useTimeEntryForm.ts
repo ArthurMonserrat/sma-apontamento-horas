@@ -55,6 +55,19 @@ const emptyValues = (entryDate: string): TimeEntryFormValues => ({
   editReason: '',
 })
 
+export function valuesForAnotherActivity(current: TimeEntryFormValues): TimeEntryFormValues {
+  return {
+    ...emptyValues(current.startDate),
+    endDate: current.endDate || current.startDate,
+    weekdaysOnly: current.weekdaysOnly,
+    contractorNumber: current.contractorNumber,
+    funcaoContrato: current.funcaoContrato,
+    hours: '',
+    minutes: '',
+    hoursPerDay: '',
+  }
+}
+
 function valuesFromEntry(entry: TimeEntry): TimeEntryFormValues {
   return {
     startDate: entry.entryDate,
@@ -192,7 +205,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
     }
   }
 
-  const submit = async (importedRdoDays: ParsedRdoDay[] = [], timeOverride?: TimeEntryTimeOverride) => {
+  const submit = async (importedRdoDays: ParsedRdoDay[] = [], timeOverride?: TimeEntryTimeOverride, startAnotherActivity = false) => {
     if (!collaboratorId || isSubmitting) return false
     setSubmitError(null)
     setSuccessMessage(null)
@@ -339,7 +352,7 @@ export function useTimeEntryForm({ initialDate, entryId, duplicateId }: { initia
       }
       setErrors({})
       setEditReasonError(null)
-      if (mode !== 'EDIT') setValues(emptyValues(data.entryDate))
+      if (mode !== 'EDIT') setValues(startAnotherActivity ? valuesForAnotherActivity(values) : emptyValues(data.entryDate))
       return true
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Não foi possível salvar o apontamento localmente.')

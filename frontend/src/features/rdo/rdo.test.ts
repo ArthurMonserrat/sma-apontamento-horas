@@ -19,6 +19,10 @@ describe('RDO independente da gravação', () => {
     expect(data).toMatchObject({ startTime: '08:00', endTime: '09:30' })
     expect(data).not.toHaveProperty('signature')
   })
+  it('normaliza os horários do RDO para HH:MM', () => {
+    const data = buildRdoData({ ...values, startTime: '8:05:00', endTime: '14:30:00' }, context)
+    expect(data).toMatchObject({ startTime: '08:05', endTime: '14:30' })
+  })
   it('sanitiza o nome do download sem caracteres de caminho', () => {
     expect(rdoFileName(buildRdoData(values, context))).toBe('RDO_2026-09-07_00-Ab_1.pdf')
   })

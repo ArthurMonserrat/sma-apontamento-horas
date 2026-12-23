@@ -78,7 +78,7 @@ describe('ManagerCalendar (diretoria)', () => {
     await act(async () => {
       root.render(<ManagerCalendar
         role="DIRECTOR_ADMIN"
-        entries={[{ id: 'e1', collaboratorId: 'arthur', collaboratorName: 'Arthur Monserrat', entryDate: '2026-12-02', projectCode: 'PRJ-7', projectTitle: 'Projeto teste', activityName: 'Inspeção', startTime: '08:00', endTime: '09:30', durationMinutes: 90, details: 'Detalhes do dia', status: 'APPROVED' }]}
+        entries={[{ id: 'e1', collaboratorId: 'arthur', collaboratorName: 'Arthur Monserrat', entryDate: '2026-12-02', projectCode: 'PRJ-7', projectTitle: 'Projeto teste', activityName: 'Inspeção', startTime: '8:05:00', endTime: '09:30:00', durationMinutes: 85, details: 'Detalhes do dia', status: 'APPROVED' }]}
         departments={[{ id: 'd-projects', name: 'Projetos' }, { id: 'd-civil', name: 'Civil' }]}
         squads={[{ id: 't-projects', name: 'Equipe BH', departmentId: 'd-projects', profileIds: ['arthur'] }, { id: 't-civil', name: 'Equipe Civil', departmentId: 'd-civil', profileIds: ['eva'] }]}
         collaborators={[{ id: 'arthur', name: 'Arthur Monserrat', teamIds: ['t-projects'], departmentIds: ['d-projects'] }, { id: 'eva', name: 'Eva Lima', teamIds: ['t-civil'], departmentIds: ['d-civil'] }]}
@@ -92,7 +92,7 @@ describe('ManagerCalendar (diretoria)', () => {
     expect(container.querySelector('[data-calendar-day="2026-12-02"]')?.textContent).not.toContain('PRJ-7')
     await act(async () => { container.querySelector<HTMLButtonElement>('button[title="Ver apontamentos"]')!.click() })
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain('PRJ-7 · Projeto teste')
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('08:00–09:30')
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('08:05–09:30')
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Detalhes do dia')
     const collaborator = container.querySelector<HTMLSelectElement>('select[aria-label="Colaborador"]')!
     await act(async () => { collaborator.value = 'arthur'; collaborator.dispatchEvent(new Event('change', { bubbles: true })) })

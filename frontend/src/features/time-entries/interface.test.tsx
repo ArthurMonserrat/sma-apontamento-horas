@@ -77,7 +77,7 @@ describe('markup acessível de apontamentos e histórico', () => {
     expect(markup).not.toContain('Cliente')
     expect(markup).not.toContain('Disciplina')
     expect(markup).not.toContain('Tipo de documento')
-    expect(markup).toContain('Se a data final for diferente')
+    expect(markup).toContain('Com data final diferente, o mesmo horário é repetido em cada dia. Para horários diferentes por dia, faça um apontamento para cada dia.')
   })
 
   it('mantém o intervalo de datas disponível para um novo apontamento', () => {
@@ -105,8 +105,10 @@ describe('markup acessível de apontamentos e histórico', () => {
     expect(markup).toContain('Início e fim')
     expect(markup).toContain('Horas por dia')
     expect(markup).toContain('Esses horários definem a quantidade de horas apontada em cada dia.')
-    expect(markup).toMatch(/id="start-time"[^>]*required/)
-    expect(markup).toMatch(/id="end-time"[^>]*required/)
+    expect(markup).toMatch(/id="start-time"[^>]*type="text"[^>]*required/)
+    expect(markup).toMatch(/id="end-time"[^>]*type="text"[^>]*required/)
+    expect(markup).toContain('Mostrar horários para hora de início')
+    expect(markup).toContain('Salvar e lançar outra atividade')
     expect(markup).toContain('ui-file-input')
     expect(markup).toContain('Função do profissional de acordo com o contrato do cliente final')
     expect(markup).toContain('Opcional. Preencha a categoria conforme o contrato ou a orientação do gestor.')
